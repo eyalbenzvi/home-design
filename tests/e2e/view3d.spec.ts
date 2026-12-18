@@ -58,7 +58,8 @@ test('25. הדמיה תלת ממדית של חדר: ציור בפועל, מבט 
 
   const card = await furnish(page);
   await card.getByRole('link', { name: 'הדמיה תלת ממדית של החדר' }).click();
-  await expect(page.locator('main h1')).toHaveText('הדמיה תלת ממדית');
+  // הקמת מנוע התלת ממד בציור בתוכנה (כמו ב-CI) יכולה לקחת יותר מעשר שניות
+  await expect(page.locator('main h1')).toHaveText('הדמיה תלת ממדית', { timeout: 60_000 });
   await ready(page);
 
   // התמונה אינה ריקה: יש בה הרבה גוונים שונים (רצפה, קירות, רהיטים, שמיים)

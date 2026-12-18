@@ -109,6 +109,12 @@ export function View3D({ sub }: { sub: string[] }) {
   const activeMode: ViewMode = single ? mode : 'orbit';
   const hasRooms = project.rooms.length > 0;
 
+  // המצב העדכני, בשביל הרגע שבו המנוע מוכן
+  const latest = useRef({ specs: built.specs, mode: activeMode, day });
+  useEffect(() => {
+    latest.current = { specs: built.specs, mode: activeMode, day };
+  });
+
   useEffect(() => {
     const canvas = canvasRef.current;
     const stage = stageRef.current;
@@ -117,37 +123,46 @@ export function View3D({ sub }: { sub: string[] }) {
       setFailed(true);
       return;
     }
-    let viewer: Viewer;
-    try {
-      viewer = new Viewer(canvas);
-    } catch {
-      setFailed(true);
-      return;
-    }
-    viewerRef.current = viewer;
-    viewer.onFrame = () => {
-      stage.dataset.frames = String(viewer.frames);
-      setReady(true);
-    };
-    const observer = new ResizeObserver(() => viewer.resize(stage.clientWidth, stage.clientHeight));
-    observer.observe(stage);
-    viewer.resize(stage.clientWidth, stage.clientHeight);
+    let viewer: Viewer | null = null;
+    let observer: ResizeObserver | null = null;
+    // הקמת המנוע כבדה (הידור שיידרים ומפת סביבה), ולכן היא נדחית עד אחרי שהמסך וההודעה "מכינים" מוצגים
+    const timer = window.setTimeout(() => {
+      try {
+        viewer = new Viewer(canvas);
+      } catch {
+        setFailed(true);
+        return;
+      }
+      const v = viewer;
+      viewerRef.current = v;
+      v.onFrame = () => {
+        stage.dataset.frames = String(v.frames);
+        setReady(true);
+      };
+      observer = new ResizeObserver(() => v.resize(stage.clientWidth, stage.clientHeight));
+      observer.observe(stage);
+      v.resize(stage.clientWidth, stage.clientHeight);
+      v.setDay(latest.current.day);
+      v.setRooms(latest.current.specs);
+      v.setMode(latest.current.mode);
+    }, 60);
     const lost = (e: Event) => {
       e.preventDefault();
       setReady(false);
     };
     canvas.addEventListener('webglcontextlost', lost);
     return () => {
-      observer.disconnect();
+      window.clearTimeout(timer);
+      observer?.disconnect();
       canvas.removeEventListener('webglcontextlost', lost);
-      viewer.dispose();
+      viewer?.dispose();
       viewerRef.current = null;
     };
   }, [hasRooms]);
 
   useEffect(() => {
     viewerRef.current?.setRooms(built.specs);
-  }, [built, failed]);
+  }, [built]);
   useEffect(() => {
     viewerRef.current?.setMode(activeMode);
   }, [activeMode, selected]);
