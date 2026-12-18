@@ -23,103 +23,166 @@ type TessWorker = {
   setParameters: (params: unknown) => Promise<unknown>;
   terminate: () => Promise<unknown>;
 };
-const workers = new Map<string, Promise<TessWorker>>();
+// ---------- מאגר מנועי זיהוי ----------
+// כמה מנועים עובדים במקביל, לפי מספר הליבות והזיכרון של המכשיר. כל מנוע תופס עשרות MB, ולכן יש תקרה.
+
+interface PoolEntry { key: string; worker: Promise<TessWorker>; busy: boolean }
+const pool: PoolEntry[] = [];
+const waiting: (() => void)[] = [];
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
 
-function getOcrWorker(langs: 'heb+eng' | 'eng' | 'heb', params: Record<string, string> = TESS_PARAMS): Promise<TessWorker> {
-  const key = `${langs}|${params.tessedit_pageseg_mode}`;
-  let promise = workers.get(key);
-  if (!promise) {
-    promise = (async () => {
-      const { createWorker } = await import('tesseract.js');
-      const worker = (await createWorker(langs.split('+'), 1, {
-        workerPath: vendor('tesseract/worker.min.js'),
-        corePath: vendor(simdSupported() ? 'tesseract/tesseract-core-simd-lstm.wasm.js' : 'tesseract/tesseract-core-lstm.wasm.js'),
-        langPath: new URL(`${base}tessdata`, window.location.origin).href,
-        gzip: true,
-        workerBlobURL: false,
-        cacheMethod: 'none',
-      })) as unknown as TessWorker;
-      await worker.setParameters(params);
-      return worker;
-    })();
-    workers.set(key, promise);
-    promise.catch(() => workers.delete(key));
-  }
-  return promise;
+/** מספר מנועי הזיהוי שירוצו במקביל במכשיר הזה. */
+export function ocrPoolSize(cores = navigator.hardwareConcurrency || 2, memoryGb = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? 4): number {
+  const byCores = Math.max(1, Math.min(4, cores - 1));
+  return memoryGb < 4 ? Math.min(2, byCores) : byCores;
 }
 
-const recognize: Recognize = async (image, langs) => {
-  const worker = await getOcrWorker(langs);
-  return (await worker.recognize(image, {}, { blocks: true })).data as TessData;
-};
+function createTessWorker(langs: string, params: Record<string, string>): Promise<TessWorker> {
+  return (async () => {
+    const { createWorker } = await import('tesseract.js');
+    const worker = (await createWorker(langs.split('+'), 1, {
+      workerPath: vendor('tesseract/worker.min.js'),
+      corePath: vendor(simdSupported() ? 'tesseract/tesseract-core-simd-lstm.wasm.js' : 'tesseract/tesseract-core-lstm.wasm.js'),
+      langPath: new URL(`${base}tessdata`, window.location.origin).href,
+      gzip: true,
+      workerBlobURL: false,
+      cacheMethod: 'none',
+    })) as unknown as TessWorker;
+    await worker.setParameters(params);
+    return worker;
+  })();
+}
 
-async function ocr(image: OcrImage, mode: OcrMode = 'text'): Promise<SourceLine[]> {
+function drop(entry: PoolEntry): void {
+  const i = pool.indexOf(entry);
+  if (i >= 0) pool.splice(i, 1);
+  void entry.worker.then((w) => w.terminate()).catch(() => undefined);
+}
+
+function release(entry: PoolEntry): void {
+  entry.busy = false;
+  waiting.shift()?.();
   clearTimeout(idleTimer);
-  const input = image instanceof Uint8Array ? new Blob([image as BlobPart]) : image;
+  // משחררים את הזיכרון אחרי דקה בלי שימוש
+  idleTimer = setTimeout(() => {
+    if (pool.every((e) => !e.busy)) [...pool].forEach(drop);
+  }, 60_000);
+}
+
+async function acquire(langs: string, params: Record<string, string>): Promise<PoolEntry> {
+  const key = `${langs}|${params.tessedit_pageseg_mode}`;
+  for (;;) {
+    clearTimeout(idleTimer);
+    const idle = pool.find((e) => !e.busy && e.key === key);
+    if (idle) {
+      idle.busy = true;
+      return idle;
+    }
+    if (pool.length >= ocrPoolSize()) {
+      // מקום פנוי אצל מנוע בשפה אחרת: מחליפים אותו
+      const other = pool.find((e) => !e.busy);
+      if (other) drop(other);
+    }
+    if (pool.length < ocrPoolSize()) {
+      const entry: PoolEntry = { key, worker: createTessWorker(langs, params), busy: true };
+      pool.push(entry);
+      try {
+        await entry.worker;
+      } catch (err) {
+        drop(entry);
+        waiting.shift()?.();
+        throw err;
+      }
+      return entry;
+    }
+    await new Promise<void>((resolve) => waiting.push(resolve));
+  }
+}
+
+/**
+ * מריץ זיהוי על מנוע פנוי מהמאגר. אם הזיהוי נתקע, רק המנוע הזה נעצר, ושאר הקבצים שרצים במקביל ממשיכים.
+ */
+async function recognizeWith(langs: string, params: Record<string, string>, image: unknown, timeoutMs: number, timeoutMessage: string): Promise<TessData> {
+  const entry = await acquire(langs, params);
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let timedOut = false;
   try {
+    const worker = await entry.worker;
     return await Promise.race([
-      runOcr(recognize, input, mode),
+      worker.recognize(image, {}, { blocks: true }).then((r) => r.data as TessData),
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => {
-          // עוצרים את ה-Workers כדי לשחרר מעבד וזיכרון
-          for (const worker of workers.values()) void worker.then((w) => w.terminate()).catch(() => undefined);
-          workers.clear();
-          reject(new UserError('ocr-timeout', 'זיהוי הטקסט בקובץ נמשך יותר מדי זמן והופסק. אפשר לנסות קובץ קטן או חד יותר, או להזין את הפרטים ידנית.'));
-        }, OCR_TIMEOUT_MS);
+          timedOut = true;
+          reject(new UserError('ocr-timeout', timeoutMessage));
+        }, timeoutMs);
       }),
     ]);
   } finally {
     clearTimeout(timer);
-    // משחררים את הזיכרון אחרי דקה בלי שימוש
-    idleTimer = setTimeout(() => {
-      for (const worker of workers.values()) void worker.then((w) => w.terminate()).catch(() => undefined);
-      workers.clear();
-    }, 60_000);
+    if (timedOut) {
+      drop(entry);
+      waiting.shift()?.();
+    } else {
+      release(entry);
+    }
   }
 }
 
-function stopWorkers(): void {
-  for (const worker of workers.values()) void worker.then((w) => w.terminate()).catch(() => undefined);
-  workers.clear();
+const TIMEOUT_TEXT = 'זיהוי הטקסט בקובץ נמשך יותר מדי זמן והופסק. אפשר לנסות קובץ קטן או חד יותר, או להזין את הפרטים ידנית.';
+
+async function ocr(image: OcrImage, mode: OcrMode = 'text'): Promise<SourceLine[]> {
+  const input = image instanceof Uint8Array ? new Blob([image as BlobPart]) : image;
+  const started = Date.now();
+  // מגבלת הזמן היא לכל הקובץ: כל מעבר מקבל את מה שנשאר ממנה
+  const recognize: Recognize = (img, langs) => recognizeWith(langs, TESS_PARAMS, img, Math.max(1000, OCR_TIMEOUT_MS - (Date.now() - started)), TIMEOUT_TEXT);
+  return runOcr(recognize, input, mode);
+}
+
+/** מריץ פעולות במקביל, לכל היותר limit בכל רגע, ושומר על סדר התוצאות. */
+export async function mapLimit<T, R>(items: readonly T[], limit: number, fn: (item: T, index: number) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const run = async () => {
+    while (next < items.length) {
+      const i = next++;
+      results[i] = await fn(items[i], i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.max(1, Math.min(limit, items.length)) }, run));
+  return results;
 }
 
 /**
  * OCR של טקסט מפוזר (PSM 11), למילים עם מיקום. מתאים לשרטוטים, שבהם הטקסט מפוזר על כל הדף.
- * תמונה גדולה מחולקת לאריחים חופפים, כי tesseract מפספס טקסט קטן בתמונה ענקית.
+ * תמונה גדולה מחולקת לאריחים חופפים, כי tesseract מפספס טקסט קטן בתמונה ענקית. האריחים נקראים במקביל.
  */
 export async function ocrSparseWords(canvas: HTMLCanvasElement, langs: 'heb' | 'eng', deadline: number): Promise<VisionWord[]> {
-  clearTimeout(idleTimer);
-  const worker = await getOcrWorker(langs, { tessedit_pageseg_mode: '11', preserve_interword_spaces: '1' });
+  const params = { tessedit_pageseg_mode: '11', preserve_interword_spaces: '1' };
   const TILE = 1500;
   const OVERLAP = 200;
-  const words: VisionWord[] = [];
-  const tile = document.createElement('canvas');
-  try {
-    for (let y = 0; y < canvas.height; y += TILE - OVERLAP) {
-      for (let x = 0; x < canvas.width; x += TILE - OVERLAP) {
-        const w = Math.min(TILE, canvas.width - x);
-        const h = Math.min(TILE, canvas.height - y);
-        if (w < 60 || h < 60) continue;
-        if (Date.now() > deadline) {
-          stopWorkers();
-          throw new UserError('ocr-timeout', 'זיהוי הטקסט בתוכנית נמשך יותר מדי זמן והופסק. אפשר לסמן את החדרים על התוכנית ידנית.');
-        }
-        tile.width = w;
-        tile.height = h;
-        tile.getContext('2d')!.drawImage(canvas, x, y, w, h, 0, 0, w, h);
-        const data = (await worker.recognize(tile, {}, { blocks: true })).data as TessData;
-        for (const t of tessWords(data)) {
-          if ((t.conf ?? 0) < 40) continue;
-          words.push({ text: t.text, conf: t.conf ?? 0, x0: t.x0 + x, x1: t.x1 + x, y0: t.y + y, y1: t.y + t.h + y });
-        }
-      }
+  const tiles: { x: number; y: number; w: number; h: number }[] = [];
+  for (let y = 0; y < canvas.height; y += TILE - OVERLAP) {
+    for (let x = 0; x < canvas.width; x += TILE - OVERLAP) {
+      const w = Math.min(TILE, canvas.width - x);
+      const h = Math.min(TILE, canvas.height - y);
+      if (w >= 60 && h >= 60) tiles.push({ x, y, w, h });
     }
-  } finally {
-    idleTimer = setTimeout(stopWorkers, 60_000);
   }
-  return words;
+  const timeout = 'זיהוי הטקסט בתוכנית נמשך יותר מדי זמן והופסק. אפשר לסמן את החדרים על התוכנית ידנית.';
+  const found = await mapLimit(tiles, ocrPoolSize(), async ({ x, y, w, h }) => {
+    if (Date.now() > deadline) throw new UserError('ocr-timeout', timeout);
+    // כל אריח בבד משלו, כדי שאריחים שנקראים במקביל לא ידרסו זה את זה
+    const tile = document.createElement('canvas');
+    tile.width = w;
+    tile.height = h;
+    tile.getContext('2d')!.drawImage(canvas, x, y, w, h, 0, 0, w, h);
+    const data = await recognizeWith(langs, params, tile, Math.max(1000, deadline - Date.now()), timeout);
+    tile.width = tile.height = 0;
+    return tessWords(data)
+      .filter((t) => (t.conf ?? 0) >= 40)
+      .map((t) => ({ text: t.text, conf: t.conf ?? 0, x0: t.x0 + x, x1: t.x1 + x, y0: t.y + y, y1: t.y + t.h + y }));
+  });
+  return found.flat();
 }
 
 export async function loadPdf(): Promise<{ lib: PdfLib; params: Record<string, unknown> }> {

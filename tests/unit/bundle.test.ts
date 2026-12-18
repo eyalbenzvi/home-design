@@ -175,3 +175,20 @@ describe('שם לתצוגה', () => {
     expect(titleFromName('README')).toBe('README');
   });
 });
+
+describe('סדר הבדיקה', () => {
+  it('קבצים מהירים קודם, ובתוך כל קבוצה הסדר המקורי נשמר', async () => {
+    const { orderQueue, expectedCost } = await import('../../src/store/bundleRun');
+    const items = [
+      { name: 'photo.jpg', data: fixture('quote-photo.jpg') },
+      { name: 'a.pdf', data: fixture('quote-valid.pdf') },
+      { name: 'notes.txt', data: strToU8('פתק') },
+      { name: 'q.docx', data: fixture('quote-valid.docx') },
+      { name: 'b.pdf', data: fixture('floorplan.pdf') },
+      { name: 'scan.png', data: fixture('floorplan-scan.png') },
+    ];
+    expect(orderQueue(items).map((i) => i.name)).toEqual(['notes.txt', 'q.docx', 'a.pdf', 'b.pdf', 'photo.jpg', 'scan.png']);
+    expect(expectedCost(fixture('quote.heic'))).toBe(2);
+    expect(expectedCost(fixture('quote-valid.xlsx'))).toBe(0);
+  });
+});

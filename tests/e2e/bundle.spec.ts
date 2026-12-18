@@ -126,16 +126,19 @@ test('32. חבילת מסמכים: zip פגום וקובץ לא נתמך מוס�
   await page.getByRole('button', { name: 'ניקוי הרשימה' }).click();
   await expect(page.getByTestId('bundle-row')).toHaveCount(0);
 
-  // עצירה: הרבה קבצים, עוצרים מיד. מה שנבדק נשאר, והשאר מסומנים כדולגו
-  const many = Array.from({ length: 30 }, (_, i) => ({ name: `פתק ${i + 1}.txt`, mimeType: 'text/plain', buffer: Buffer.from(strToU8(`פתק מספר ${i + 1}\nלזכור לבדוק את הברז`)) }));
-  await page.getByTestId('bundle-files').setInputFiles([{ name: 'quote-scanned.pdf', mimeType: 'application/pdf', buffer: Buffer.from(file('quote-scanned.pdf')) }, ...many]);
+  // עצירה: פתקים מהירים ועוד שבע סריקות ותמונות, שנקראות לאט ותמיד אחרי הפתקים. עוצרים מיד
+  const many = Array.from({ length: 10 }, (_, i) => ({ name: `פתק ${i + 1}.txt`, mimeType: 'text/plain', buffer: Buffer.from(strToU8(`פתק מספר ${i + 1}\nלזכור לבדוק את הברז`)) }));
+  const slow = ['quote-scanned.pdf', 'quote-photo.jpg', 'quote-image.png', 'quote.heic', 'floorplan-scan.png', 'floorplan-cad.jpg', 'floorplan-cad.pdf'];
+  await page.getByTestId('bundle-files').setInputFiles([...slow.map((name) => ({ name, mimeType: 'application/octet-stream', buffer: Buffer.from(file(name)) })), ...many]);
   await page.getByRole('button', { name: 'עצירה' }).click();
   await expect(summary(page)).toBeVisible({ timeout: 240_000 });
   await expect(page.locator('[data-testid=bundle-row][data-status=skipped]').first()).toContainText('הריצה נעצרה לפני הקובץ הזה.');
   const done = await page.locator('[data-testid=bundle-row][data-status=done]').count();
   expect(done).toBeGreaterThanOrEqual(1);
-  expect(done).toBeLessThan(31);
+  expect(done).toBeLessThan(17);
+  // הקבצים המהירים נבדקים קודם: אם משהו כבר נוסף, הפתקים קודמים להצעה הסרוקה
+  const quotes = await page.locator('[data-testid=bundle-row][data-status=done][data-type=quote]').count();
   await open(page, 'documents');
-  // ההצעה הסרוקה נשמרת בהצעות המחיר, והפתקים שנבדקו במסמכים
-  await expect(page.getByTestId('document')).toHaveCount(done - 1);
+  // ההצעה הסרוקה, אם הספיקה, נשמרת בהצעות המחיר. הפתקים שנבדקו נשמרים במסמכים
+  await expect(page.getByTestId('document')).toHaveCount(done - quotes);
 });

@@ -3,7 +3,7 @@
 import { useSyncExternalStore } from 'react';
 import { CLASS_LABELS, contentKey, expandBundle, titleFromName, type DocClass } from '../lib/bundle';
 import { formatMoney, toISODate } from '../lib/calc';
-import { KIND_MIME } from '../lib/filetype';
+import { detectFileKind, KIND_MIME } from '../lib/filetype';
 import { newId, UserError, type Quote, type Room } from '../lib/schema';
 import type { BundleAnalysis } from '../parsers/bundleBrowser';
 import { addFile, getFile, getState, removeFile, update } from './store';
@@ -142,26 +142,78 @@ function apply(name: string, data: Uint8Array, a: BundleAnalysis): Partial<Bundl
   return { type, unsure, created, notes, summary: `נשמר במסמכים כ"${CLASS_LABELS[type]}".`, link: { href: '#/documents', label: 'למסמכים' } };
 }
 
-async function work(): Promise<void> {
-  const { analyzeBundleFile } = await import('../parsers/bundleBrowser');
-  while (pending.length && !run.stopped) {
-    const next = pending.shift()!;
-    patchRow(next.id, { status: 'working' });
-    try {
-      if (alreadyInProject(next.data)) {
-        patchRow(next.id, { status: 'skipped', summary: 'הקובץ כבר שמור בפרויקט, ולכן לא נוסף שוב.' });
-        continue;
-      }
-      const analysis = await analyzeBundleFile(next.name, next.data);
-      patchRow(next.id, { status: 'done', ...apply(next.name, next.data, analysis) });
-    } catch (err) {
-      patchRow(next.id, { status: 'failed', summary: err instanceof UserError ? err.message : 'הניתוח נכשל. אפשר להעלות את הקובץ לבד במסך המתאים.' });
-    }
-    // נשימה בין קבצים, כדי שהמסך יתעדכן
-    await new Promise((r) => setTimeout(r, 0));
+// ---------- סדר וקצב ----------
+
+/** כמה זמן צפוי לקחת קובץ: קובצי טקסט מיידיים, PDF בינוני (אולי סרוק), תמונה דורשת זיהוי טקסט. */
+export function expectedCost(data: Uint8Array): number {
+  const kind = detectFileKind(data);
+  if (kind === 'csv' || kind === 'docx' || kind === 'xlsx' || kind === 'xls') return 0;
+  if (kind === 'pdf') return 1;
+  if (kind === 'png' || kind === 'jpeg' || kind === 'webp' || kind === 'heic') return 2;
+  return 0;
+}
+
+/** מסדר את התור: הקבצים המהירים קודם, כדי שרוב החבילה תיכנס בשניות הראשונות. הסדר בתוך כל קבוצה נשמר. */
+export function orderQueue<T extends { data: Uint8Array }>(items: readonly T[]): T[] {
+  return items.map((item, i) => ({ item, i, cost: expectedCost(item.data) })).sort((x, y) => x.cost - y.cost || x.i - y.i).map((x) => x.item);
+}
+
+// נעילת מסך: בטלפון המסך כבה אחרי זמן קצר, והדפדפן עוצר את העבודה. מבקשים שיישאר דלוק עד סוף הריצה
+type Sentinel = { release: () => Promise<void> };
+let wakeLock: Sentinel | null = null;
+async function keepAwake(): Promise<void> {
+  const nav = navigator as Navigator & { wakeLock?: { request: (type: 'screen') => Promise<Sentinel> } };
+  if (!nav.wakeLock || wakeLock || document.visibilityState !== 'visible') return;
+  try {
+    wakeLock = await nav.wakeLock.request('screen');
+  } catch {
+    wakeLock = null;
   }
+}
+function letSleep(): void {
+  void wakeLock?.release().catch(() => undefined);
+  wakeLock = null;
+}
+if (typeof document !== 'undefined') {
+  // הנעילה משתחררת כשעוברים לאפליקציה אחרת. כשחוזרים באמצע ריצה, מבקשים אותה שוב
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible' && run.running) {
+      wakeLock = null;
+      void keepAwake();
+    }
+  });
+}
+
+async function handle(next: { id: string; name: string; data: Uint8Array }, analyze: (name: string, data: Uint8Array) => Promise<BundleAnalysis>): Promise<void> {
+  patchRow(next.id, { status: 'working' });
+  try {
+    if (alreadyInProject(next.data)) {
+      patchRow(next.id, { status: 'skipped', summary: 'הקובץ כבר שמור בפרויקט, ולכן לא נוסף שוב.' });
+      return;
+    }
+    const analysis = await analyze(next.name, next.data);
+    patchRow(next.id, { status: 'done', ...apply(next.name, next.data, analysis) });
+  } catch (err) {
+    patchRow(next.id, { status: 'failed', summary: err instanceof UserError ? err.message : 'הניתוח נכשל. אפשר להעלות את הקובץ לבד במסך המתאים.' });
+  }
+}
+
+async function work(): Promise<void> {
+  void keepAwake();
+  const [{ analyzeBundleFile }, { ocrPoolSize }] = await Promise.all([import('../parsers/bundleBrowser'), import('../parsers/browserEnv')]);
+  // כמה קבצים במקביל: אחד לכל מנוע זיהוי, ועוד אחד כדי שקריאת PDF וקבצים בלי זיהוי לא יחכו
+  const lanes = ocrPoolSize() + 1;
+  const lane = async () => {
+    while (pending.length && !run.stopped) {
+      await handle(pending.shift()!, analyzeBundleFile);
+      // נשימה בין קבצים, כדי שהמסך יתעדכן
+      await new Promise((r) => setTimeout(r, 0));
+    }
+  };
+  await Promise.all(Array.from({ length: lanes }, lane));
   if (run.stopped) set({ rows: run.rows.map((r) => (r.status === 'waiting' ? { ...r, status: 'skipped', summary: 'הריצה נעצרה לפני הקובץ הזה.' } : r)) });
   pending = [];
+  letSleep();
   set({ running: false, finishedAt: Date.now() });
 }
 
@@ -170,7 +222,7 @@ export function startBundle(inputs: { name: string; data: Uint8Array }[]): void 
   if (run.running) return;
   const expanded = expandBundle(inputs);
   const rows = expanded.files.map((f) => ({ file: f, row: row(f.name, {}) }));
-  pending = rows.map(({ file, row: r }) => ({ id: r.id, name: file.name, data: file.data }));
+  pending = orderQueue(rows.map(({ file, row: r }) => ({ id: r.id, name: file.name, data: file.data })));
   set({
     rows: [...rows.map((x) => x.row), ...expanded.skipped.map((s) => row(s.name, { status: 'skipped', summary: s.reason }))],
     running: pending.length > 0, stopped: false, startedAt: Date.now(), finishedAt: pending.length ? null : Date.now(),

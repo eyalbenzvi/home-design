@@ -51,7 +51,7 @@ export function Bundle() {
           <BundlePicker />
           {run.running && <button type="button" className="btn" disabled={run.stopped} onClick={stopBundle}>עצירה</button>}
         </div>
-        <p className="muted" style={{ marginTop: 8 }}>עד 80 קבצים בחבילה, כל אחד עד 20MB. מסמכים סרוקים ותמונות נקראים לאט יותר, עד דקה ויותר לקובץ.</p>
+        <p className="muted" style={{ marginTop: 8 }}>עד 80 קבצים בחבילה, כל אחד עד 20MB. קובצי טקסט, Word ו-Excel נקראים קודם ומהר. סריקות ותמונות נקראות אחריהם ולאט יותר. בחבילה גדולה עם הרבה סריקות עדיף להעלות מהמחשב: בטלפון צריך להשאיר את המסך פתוח עד הסוף.</p>
       </div>
 
       {run.rows.length > 0 && (
@@ -63,6 +63,7 @@ export function Bundle() {
               : <strong data-testid="bundle-summary">{summarize(run.rows)}</strong>}
           </p>
           {run.running && <progress max={Math.max(1, total)} value={handled} aria-label="התקדמות הבדיקה" />}
+          {run.running && <p className="alert info" data-testid="bundle-keep-open">בטלפון: השאירו את המסך הזה פתוח עד הסוף. מעבר לאפליקציה אחרת עוצר את הבדיקה. חבילה גדולה, עם הרבה סריקות ותמונות, עדיף להעלות מהמחשב ולהעביר לטלפון עם "שמור לקובץ".</p>}
           {finished && check > 0 && <p className="alert warning">{plural(check, 'בקובץ אחד יש הערה', 'קבצים עם הערות')} שכדאי לבדוק. הם מסומנים ברשימה.</p>}
           {finished && (
             <div className="row">
