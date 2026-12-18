@@ -14,10 +14,13 @@ const Measure = lazy(() => import('./screens/Measure').then((m) => ({ default: m
 const Quotes = lazy(() => import('./screens/Quotes').then((m) => ({ default: m.Quotes })));
 const Documents = lazy(() => import('./screens/Documents').then((m) => ({ default: m.Documents })));
 
+const View3D = lazy(() => import('./screens/View3D').then((m) => ({ default: m.View3D })));
+
 export const NAV = [
   { path: '', label: 'בית', icon: '⌂' },
   { path: 'profile', label: 'פרופיל הבית', icon: '☰' },
   { path: 'rooms', label: 'חדרים', icon: '▦' },
+  { path: 'view3d', label: 'הדמיה תלת ממדית', icon: '◈' },
   { path: 'measure', label: 'מדידה', icon: '↔' },
   { path: 'decisions', label: 'החלטות', icon: '✓' },
   { path: 'shopping', label: 'קניות', icon: '☑' },
@@ -76,6 +79,7 @@ function Screen({ route }: { route: string[] }) {
     case '': return <Home />;
     case 'profile': return <Profile />;
     case 'rooms': return <Rooms />;
+    case 'view3d': return <View3D sub={route.slice(1)} />;
     case 'measure': return <Measure />;
     case 'decisions': return <Decisions />;
     case 'shopping': return <Shopping />;

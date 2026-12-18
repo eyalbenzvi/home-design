@@ -4,7 +4,7 @@ import { boxMeters, pixelsPerMeter, type Box } from '../parsers/planVision';
 import type { PlanVisual } from '../parsers/planBrowser';
 import { Check, NumField, SelectField, TextField } from '../ui/ui';
 
-export interface PlanRoomChoice { name: string; type: string; width: number | null; length: number | null }
+export interface PlanRoomChoice { name: string; type: string; width: number | null; length: number | null; /** פינת החדר בגיליון, במטרים */ x: number | null; y: number | null }
 interface PlanBox extends Box { id: string; name: string; type: string; use: boolean; sure: boolean }
 type Corner = 'nw' | 'ne' | 'sw' | 'se';
 type Drag = { id: string; kind: 'move' | Corner | 'new'; startX: number; startY: number; orig: Box };
@@ -283,7 +283,7 @@ export function PlanWorkspace(props: {
           type="button"
           className="btn btn-primary"
           disabled={chosen.length === 0 || props.busy}
-          onClick={() => props.onConfirm(chosen.map((b) => ({ name: b.name.trim() || 'חדר', type: b.type, width: dims(b)?.width ?? null, length: dims(b)?.length ?? null })), savePlan)}
+          onClick={() => props.onConfirm(chosen.map((b) => ({ name: b.name.trim() || 'חדר', type: b.type, width: dims(b)?.width ?? null, length: dims(b)?.length ?? null, x: ppm ? Math.round((b.x0 / ppm) * 20) / 20 : null, y: ppm ? Math.round((b.y0 / ppm) * 20) / 20 : null })), savePlan)}
         >הוספת {chosen.length} חדרים לבית</button>
         <button type="button" className="btn" onClick={props.onClose}>סגירת התוכנית</button>
       </div>

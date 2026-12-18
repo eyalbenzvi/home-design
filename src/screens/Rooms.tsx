@@ -11,12 +11,13 @@ import { Check, confirmDialog, Empty, FileButton, notify, NumField, Page, Select
 const patchRoom = (id: string, patch: Partial<Room>) =>
   update((p) => ({ ...p, rooms: p.rooms.map((r) => (r.id === id ? { ...r, ...patch } : r)) }));
 
-export function makeRoom(type: string, existing: Room[], dims?: { width: number | null; length: number | null; name?: string }): Room {
+export function makeRoom(type: string, existing: Room[], dims?: { width: number | null; length: number | null; name?: string; plan?: Room['plan'] }): Room {
   const base = dims?.name ?? (type === 'אחר' ? 'חדר' : type);
   const same = existing.filter((r) => r.name === base || r.name.startsWith(`${base} `)).length;
   return {
     id: newId('room'), name: same ? `${base} ${same + 1}` : base, type, width: dims?.width ?? null, length: dims?.length ?? null,
     polygon: [], height: null, status: 'empty', openings: [], items: [], needs: { paint: true, flooring: false, curtains: true }, notes: '',
+    finish: { floor: null, wall: null }, plan: dims?.plan ?? null,
   };
 }
 
@@ -31,7 +32,7 @@ function textToPolygon(text: string): Room['polygon'] | null {
 function Openings({ room }: { room: Room }) {
   const setOpenings = (openings: Opening[]) => patchRoom(room.id, { openings });
   const add = (kind: Opening['kind']) =>
-    setOpenings([...room.openings, { id: newId('open'), kind, width: kind === 'door' ? 0.8 : 1.2, height: kind === 'door' ? 2.05 : 1.1 }]);
+    setOpenings([...room.openings, { id: newId('open'), kind, width: kind === 'door' ? 0.8 : 1.2, height: kind === 'door' ? 2.05 : 1.1, wall: null }]);
   return (
     <div className="sub">
       <h3>פתחים</h3>
@@ -111,6 +112,7 @@ function RoomCard({ room, defaultHeight, open }: { room: Room; defaultHeight: nu
         <span className={`chip ${room.status}`}>{ROOM_STATUS[room.status]}</span>
         {geo && <span className="muted">{formatNum(geo.area)} מ"ר</span>}
       </summary>
+      <p><a className="btn" href={`#/view3d/${room.id}`}>הדמיה תלת ממדית של החדר</a></p>
       <div className="grid">
         <TextField label="שם החדר" value={room.name} onChange={(v) => patchRoom(room.id, { name: v })} />
         <SelectField label="סטטוס" value={room.status} onChange={(v) => patchRoom(room.id, { status: v as Room['status'] })} options={Object.entries(ROOM_STATUS).map(([value, label]) => ({ value, label }))} />
@@ -228,14 +230,14 @@ function PlanImport() {
     update((p) => ({ ...p, documents: [...p.documents, { id: newId('doc'), name: source.name.replace(/\.[^.]+$/, ''), type: 'תוכנית', fileId, addedAt: new Date().toISOString(), notes: '' }] }));
   };
 
-  const addRooms = (chosen: { name: string; type: string; width: number | null; length: number | null; area?: number | null }[]) => {
+  const addRooms = (chosen: { name: string; type: string; width: number | null; length: number | null; area?: number | null; plan?: Room['plan'] }[]) => {
     update((p) => {
       const rooms = [...p.rooms];
       for (const r of chosen) {
         let { width, length } = r;
         // כשיש רק שטח, מציבים ריבוע שקול כדי שהחישובים יעבדו, והדייר יתקן
         if (!width && !length && r.area) width = length = Math.round(Math.sqrt(r.area) * 100) / 100;
-        rooms.push(makeRoom(r.type, rooms, { width, length, name: r.name }));
+        rooms.push(makeRoom(r.type, rooms, { width, length, name: r.name, plan: r.plan ?? null }));
       }
       return { ...p, rooms };
     });
@@ -277,7 +279,9 @@ function PlanImport() {
           onPage={(pageNo) => void openVisual(source.data, pageNo)}
           onConfirm={(rooms, keep) => {
             if (keep) savePlanFile();
-            addRooms(rooms);
+            // גיליון = קובץ ועמוד, כדי שחדרים מאותו שרטוט ישמרו על המיקום היחסי בהדמיה
+            const sheet = `${source.name}#${plan.pageNo}`;
+            addRooms(rooms.map((r) => ({ ...r, plan: r.x !== null && r.y !== null ? { x: r.x, y: r.y, sheet } : null })));
           }}
           onClose={() => setPlan(null)}
         />

@@ -5,7 +5,7 @@ import { addTemplateTasks, TASK_TEMPLATE } from '../../src/lib/taskTemplate';
 
 const room = (patch: Partial<Room>): Room => ({
   id: 'r1', name: 'סלון', type: 'סלון', width: 4, length: 5, polygon: [], height: null, status: 'empty', openings: [], items: [],
-  needs: { paint: true, flooring: true, curtains: true }, notes: '', ...patch,
+  needs: { paint: true, flooring: true, curtains: true }, notes: '', finish: { floor: null, wall: null }, plan: null, ...patch,
 });
 const withRooms = (rooms: Room[]): Project => ({ ...createEmptyProject(), rooms });
 let n = 0;
@@ -21,7 +21,7 @@ describe('פריטים אוטומטיים', () => {
   });
   it('פתחים מקטינים את כמות הצבע, וחלון מוסיף מוט ובד', () => {
     const items = computeAutoItems(withRooms([room({
-      openings: [{ id: 'd', kind: 'door', width: 0.8, height: 2.05 }, { id: 'w', kind: 'window', width: 2, height: 1.5 }],
+      openings: [{ id: 'd', kind: 'door', width: 0.8, height: 2.05, wall: null }, { id: 'w', kind: 'window', width: 2, height: 1.5, wall: null }],
       needs: { paint: true, flooring: false, curtains: true },
     })]));
     // קירות: 18 × 2.6 − (1.64 + 3) = 42.16 → 42.16 × 2 / 10 × 1.1 = 9.28 → 10
@@ -34,7 +34,7 @@ describe('פריטים אוטומטיים', () => {
     expect(computeAutoItems(withRooms([room({ width: null })]))).toEqual([]);
   });
   it('מה שלא מסומן כנדרש לא נכנס', () => {
-    expect(computeAutoItems(withRooms([room({ needs: { paint: false, flooring: false, curtains: false }, openings: [{ id: 'w', kind: 'window', width: 1, height: 1 }] })]))).toEqual([]);
+    expect(computeAutoItems(withRooms([room({ needs: { paint: false, flooring: false, curtains: false }, openings: [{ id: 'w', kind: 'window', width: 1, height: 1, wall: null }] })]))).toEqual([]);
   });
   it('קבועי החישוב מההגדרות משפיעים', () => {
     const project = withRooms([room({ needs: { paint: true, flooring: false, curtains: false } })]);

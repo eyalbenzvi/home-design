@@ -10,7 +10,7 @@ import {
 const addRoom = (name: string) =>
   update((p) => ({
     ...p,
-    rooms: [...p.rooms, { id: `room_${name}`, name, type: 'סלון', width: 4, length: 5, polygon: [], height: null, status: 'empty', openings: [], items: [], needs: { paint: true, flooring: false, curtains: true }, notes: '' }],
+    rooms: [...p.rooms, { id: `room_${name}`, name, type: 'סלון', width: 4, length: 5, polygon: [], height: null, status: 'empty', openings: [], items: [], needs: { paint: true, flooring: false, curtains: true }, notes: '', finish: { floor: null, wall: null }, plan: null }],
   }));
 
 /** מדמה סגירה ופתיחה מחדש של הדף: הזיכרון מתאפס, IndexedDB נשאר. */

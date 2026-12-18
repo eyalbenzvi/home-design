@@ -237,3 +237,14 @@ progress { width: 100%; height: 12px; accent-color: var(--brand); }
 .plan-handle.se { bottom: 0; right: 0; cursor: nwse-resize; }
 .plan-point { position: absolute; width: 18px; height: 18px; margin: -9px; border-radius: 50%; background: #0b57d0; border: 3px solid #fff; box-shadow: 0 0 0 2px #0b57d0; pointer-events: none; }
 .plan-box.unsure { border-style: dotted; border-color: #b96a00; color: #b96a00; background: rgba(185, 106, 0, 0.12); }
+
+/* הדמיה תלת ממדית */
+.view3d-stage { position: relative; width: 100%; height: min(68vh, 620px); min-height: 300px; border: 2px solid #6b7d75; border-radius: var(--radius); overflow: hidden; background: #dfe7ee; margin-bottom: 10px; }
+.view3d-stage canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.view3d-stage canvas:active { cursor: grabbing; }
+.view3d-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; margin: 0; background: #eef3f1; color: var(--ink); font-weight: 600; }
+.view3d-controls { margin-bottom: 14px; }
+@media (max-width: 520px) {
+  .view3d-stage { height: 58vh; }
+  .view3d-controls .btn { flex: 1 1 45%; }
+}

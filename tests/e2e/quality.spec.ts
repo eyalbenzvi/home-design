@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { addRoom, fx, open, uploadQuote, waitForAutosave } from './helpers';
 
-const ROUTES = ['', 'profile', 'rooms', 'measure', 'decisions', 'shopping', 'quotes', 'timeline', 'documents', 'settings'];
+const ROUTES = ['', 'profile', 'rooms', 'view3d', 'measure', 'decisions', 'shopping', 'quotes', 'timeline', 'documents', 'settings'];
 
 /** עוקב אחרי כל בקשת רשת והפרת CSP בדף, כולל בקשות מתוך Workers. */
 function watchNetwork(page: Page) {
@@ -306,6 +306,13 @@ test('23. תוכנית אדריכלית בלי שכבת טקסט: חדרים ו�
   // קובץ התוכנית נשמר גם במסמכים
   await open(page, 'documents');
   await expect(page.getByTestId('document').filter({ has: page.getByRole('button', { name: 'הורדה: floorplan-cad' }) })).toContainText('תוכנית');
+
+  // החדרים מהתוכנית מוצגים יחד בהדמיה של כל הבית
+  await open(page, 'view3d');
+  await expect(page.getByLabel('מה להציג')).toHaveValue('all');
+  await expect(page.getByTestId('view3d-stage')).toHaveAttribute('data-ready', 'true', { timeout: 60_000 });
+  await expect(page.getByTestId('view3d-summary').locator('li')).toHaveCount(before + 1);
+  await expect(page.getByTestId('view3d-summary')).toContainText('מטבח: 4 על 3 מטר');
 });
 
 test('24. תוכנית מצולמת בלי קנה מידה: כיול לפי מידה ידועה נותן מידות', async ({ page }) => {

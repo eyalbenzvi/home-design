@@ -67,6 +67,8 @@ export const OpeningSchema = z.object({
   kind: z.enum(['door', 'window']),
   width: num.min(0),
   height: num.min(0),
+  /** הקיר שעליו הפתח בהדמיה. null: ההדמיה בוחרת קיר לבד */
+  wall: z.enum(['n', 'e', 's', 'w']).nullable().default(null),
 });
 export type Opening = z.infer<typeof OpeningSchema>;
 
@@ -87,6 +89,12 @@ export const RoomSchema = z.object({
     .object({ paint: z.boolean().default(true), flooring: z.boolean().default(false), curtains: z.boolean().default(true) })
     .default({ paint: true, flooring: false, curtains: true }),
   notes: z.string().default(''),
+  /** גימור להדמיה. null: ברירת מחדל לפי סוג החדר */
+  finish: z
+    .object({ floor: z.enum(['tiles', 'parquet', 'terrazzo', 'concrete', 'carpet']).nullable().default(null), wall: z.string().nullable().default(null) })
+    .default({ floor: null, wall: null }),
+  /** מיקום החדר בגיליון התוכנית שממנו נוסף, במטרים. משמש לתצוגת כל הבית */
+  plan: z.object({ x: num, y: num, sheet: z.string() }).nullable().default(null),
 });
 export type Room = z.infer<typeof RoomSchema>;
 

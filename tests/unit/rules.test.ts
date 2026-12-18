@@ -85,7 +85,7 @@ describe('הפניה לאיש מקצוע', () => {
 describe('פריט לא ייכנס', () => {
   const room = {
     id: 'r1', name: 'חדר שינה', type: 'חדר שינה', width: 3, length: 3.5, polygon: [], height: null, status: 'empty' as const,
-    openings: [{ id: 'o1', kind: 'door' as const, width: 0.8, height: 2.05 }], needs: { paint: false, flooring: false, curtains: false }, notes: '',
+    openings: [{ id: 'o1', kind: 'door' as const, width: 0.8, height: 2.05, wall: null }], needs: { paint: false, flooring: false, curtains: false }, notes: '', finish: { floor: null, wall: null }, plan: null
   };
   it('פריט רחב מהפתח', () => {
     const alerts = evaluateRules(project({ rooms: [{ ...room, items: [{ id: 'i1', name: 'ארון', width: 0.9, depth: 0.6 }] }] }), rules, TODAY);
@@ -96,7 +96,7 @@ describe('פריט לא ייכנס', () => {
     expect(ids(project({ rooms: [{ ...room, items: [{ id: 'i1', name: 'שידה', width: 0.6, depth: 0.5 }] }] }))).toEqual([]);
   });
   it('הפתח הרחב ביותר בחדר הוא שקובע', () => {
-    const wide = { ...room, openings: [...room.openings, { id: 'o2', kind: 'door' as const, width: 1.2, height: 2.05 }], items: [{ id: 'i1', name: 'ארון', width: 0.9, depth: 0.6 }] };
+    const wide = { ...room, openings: [...room.openings, { id: 'o2', kind: 'door' as const, width: 1.2, height: 2.05, wall: null }], items: [{ id: 'i1', name: 'ארון', width: 0.9, depth: 0.6 }] };
     expect(ids(project({ rooms: [wide] }))).toEqual([]);
   });
 });
