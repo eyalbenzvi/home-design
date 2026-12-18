@@ -1,0 +1,18 @@
+node_modules/
+dist/
+dev-dist/
+data/
+*.homeproj
+!tests/fixtures/**/*.homeproj
+# נתונים אישיים והצעות מחיר אמיתיות לא נכנסים למאגר
+private/
+real-quotes/
+*.private.*
+# קובצי ספריות שמועתקים מ-node_modules בזמן build
+public/vendor/
+# תוצרי בדיקות
+test-results/
+playwright-report/
+coverage/
+.DS_Store
+*.log

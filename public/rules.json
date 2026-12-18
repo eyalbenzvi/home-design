@@ -1,0 +1,159 @@
+{
+  "version": 1,
+  "rules": [
+    {
+      "id": "quote-math",
+      "type": "quoteMath",
+      "enabled": true,
+      "severity": "warning",
+      "title": "החשבון בהצעה לא מסתדר",
+      "message": "בהצעה של {supplier}: {details}. כדאי לבקש מהספק הצעה מתוקנת.",
+      "params": {
+        "toleranceAbs": 1,
+        "tolerancePct": 0.01
+      }
+    },
+    {
+      "id": "quote-no-vat",
+      "type": "quoteNoVat",
+      "enabled": true,
+      "severity": "warning",
+      "title": "לא ברור אם המחיר כולל מע\"מ",
+      "message": "בהצעה של {supplier} לא מצוין אם המחירים כוללים מע\"מ. שאלו את הספק לפני שמשווים מחירים."
+    },
+    {
+      "id": "quote-expired",
+      "type": "quoteExpired",
+      "enabled": true,
+      "severity": "warning",
+      "title": "תוקף ההצעה פג",
+      "message": "ההצעה של {supplier} הייתה בתוקף עד {date}. בקשו מהספק לאשר שהמחיר עדיין נכון."
+    },
+    {
+      "id": "quote-no-installation",
+      "type": "quoteMissingTerm",
+      "enabled": true,
+      "severity": "info",
+      "title": "לא מצוינת התקנה",
+      "message": "בהצעה של {supplier} לא מצוין אם המחיר כולל התקנה.",
+      "params": {
+        "term": "installation"
+      }
+    },
+    {
+      "id": "quote-no-delivery",
+      "type": "quoteMissingTerm",
+      "enabled": true,
+      "severity": "info",
+      "title": "לא מצוין משלוח",
+      "message": "בהצעה של {supplier} לא מצוין אם המחיר כולל משלוח או הובלה.",
+      "params": {
+        "term": "delivery"
+      }
+    },
+    {
+      "id": "quote-no-warranty",
+      "type": "quoteMissingTerm",
+      "enabled": true,
+      "severity": "info",
+      "title": "לא מצוינת אחריות",
+      "message": "בהצעה של {supplier} לא מצוינת תקופת אחריות.",
+      "params": {
+        "term": "warranty"
+      }
+    },
+    {
+      "id": "item-fit",
+      "type": "itemFit",
+      "enabled": true,
+      "severity": "warning",
+      "title": "פריט כנראה לא ייכנס",
+      "message": "{item} בחדר {room}: {details}. מדדו שוב לפני שמזמינים."
+    },
+    {
+      "id": "pro-electric",
+      "type": "proReferral",
+      "enabled": true,
+      "severity": "info",
+      "title": "עבודת חשמל",
+      "message": "\"{text}\" נראה כמו עבודת חשמל. עבודות חשמל מבצע רק חשמלאי מוסמך. האפליקציה לא מכריעה בשאלות טכניות.",
+      "params": {
+        "keywords": [
+          "עבודות חשמל",
+          "עבודת חשמל",
+          "נקודת חשמל",
+          "נקודות חשמל",
+          "שקע",
+          "שקעים",
+          "לוח חשמל",
+          "הארקה",
+          "תלת פאזי",
+          "חיווט",
+          "חשמלאי"
+        ]
+      }
+    },
+    {
+      "id": "pro-gas",
+      "type": "proReferral",
+      "enabled": true,
+      "severity": "info",
+      "title": "עבודת גז",
+      "message": "\"{text}\" נראה כמו עבודת גז. עבודות גז מבצע רק מתקין גז מורשה. האפליקציה לא מכריעה בשאלות טכניות.",
+      "params": {
+        "keywords": [
+          "עבודות גז",
+          "עבודת גז",
+          "צנרת גז",
+          "נקודת גז",
+          "חיבור גז",
+          "התקנת גז",
+          "כיריים גז",
+          "בלון גז"
+        ]
+      }
+    },
+    {
+      "id": "pro-structure",
+      "type": "proReferral",
+      "enabled": true,
+      "severity": "info",
+      "title": "עבודת מבנה",
+      "message": "\"{text}\" נראה כמו שינוי במבנה. לפני שינוי במבנה מתייעצים עם מהנדס או קונסטרוקטור. האפליקציה לא מכריעה בשאלות טכניות.",
+      "params": {
+        "keywords": [
+          "הריסת קיר",
+          "שבירת קיר",
+          "קיר נושא",
+          "קונסטרוקציה",
+          "עמוד תומך",
+          "יציקה",
+          "פתיחת קיר",
+          "תקרה נושאת"
+        ]
+      }
+    },
+    {
+      "id": "warranty-ending",
+      "type": "warrantyEnding",
+      "enabled": true,
+      "severity": "warning",
+      "title": "אחריות עומדת להסתיים",
+      "message": "האחריות על {item} מסתיימת בתאריך {date} (בעוד {days} ימים). אם יש תקלה, זה הזמן לפנות לספק.",
+      "params": {
+        "days": 30
+      }
+    },
+    {
+      "id": "movein-soon",
+      "type": "moveInSoon",
+      "enabled": true,
+      "severity": "warning",
+      "title": "הכניסה מתקרבת",
+      "message": "נשארו {days} ימים לכניסה ועדיין יש {count} משימות פתוחות.",
+      "params": {
+        "days": 14
+      }
+    }
+  ]
+}
