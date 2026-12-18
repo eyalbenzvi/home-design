@@ -1,7 +1,7 @@
-import { useRef, useState } from 'react';
 import { CLASS_LABELS } from '../lib/bundle';
-import { clearBundle, startBundle, stopBundle, undoAll, undoRow, useBundleRun, type BundleRow } from '../store/bundleRun';
+import { clearBundle, stopBundle, undoAll, undoRow, useBundleRun, type BundleRow } from '../store/bundleRun';
 import { confirmDialog, notify, Page } from '../ui/ui';
+import { BundlePicker } from './BundlePicker';
 
 const STATUS: Record<BundleRow['status'], { label: string; chip: string }> = {
   waiting: { label: 'ממתין', chip: '' },
@@ -35,8 +35,6 @@ function summarize(rows: BundleRow[]): string {
 
 export function Bundle() {
   const run = useBundleRun();
-  const input = useRef<HTMLInputElement>(null);
-  const [reading, setReading] = useState(false);
   const total = run.rows.length;
   const handled = run.rows.filter((r) => r.status !== 'waiting' && r.status !== 'working').length;
   const current = run.rows.find((r) => r.status === 'working');
@@ -44,45 +42,16 @@ export function Bundle() {
   const check = run.rows.filter((r) => r.status === 'done' && (r.unsure || r.notes.length > 0)).length;
   const anyDone = run.rows.some((r) => r.status === 'done');
 
-  const pick = async (list: FileList | null) => {
-    if (!list?.length) return;
-    setReading(true);
-    try {
-      const files = await Promise.all([...list].map(async (f) => ({ name: f.name, data: new Uint8Array(await f.arrayBuffer()) })));
-      startBundle(files);
-    } catch {
-      notify('קריאת הקבצים נכשלה. נסו לבחור אותם שוב.', 'error');
-    } finally {
-      setReading(false);
-    }
-  };
-
   return (
     <Page title="חבילת מסמכים" intro="העלו בבת אחת את כל הניירת של הבית: הצעות מחיר, תוכניות, קבלות, חוזים ותעודות אחריות. נבדוק מה כל קובץ, ונכניס כל אחד למקום שלו.">
       <div className="card">
         <h2>העלאה</h2>
-        <p>אפשר לבחור הרבה קבצים יחד, או קובץ zip אחד שמכיל אותם. הכול נקרא במכשיר שלכם, ושום דבר לא נשלח לאינטרנט.</p>
-        <input
-          ref={input}
-          type="file"
-          multiple
-          className="visually-hidden"
-          tabIndex={-1}
-          aria-hidden="true"
-          data-testid="bundle-files"
-          onChange={(e) => {
-            const list = e.target.files;
-            void pick(list).finally(() => {
-              if (input.current) input.current.value = '';
-            });
-          }}
-        />
+        <p>לחצו על הכפתור ובחרו קובץ zip, או סמנו הרבה קבצים יחד. הכול נקרא במכשיר שלכם, ושום דבר לא נשלח לאינטרנט.</p>
         <div className="row">
-          <button type="button" className="btn btn-primary" disabled={run.running || reading} onClick={() => input.current?.click()}>בחירת קבצים או קובץ zip</button>
+          <BundlePicker />
           {run.running && <button type="button" className="btn" disabled={run.stopped} onClick={stopBundle}>עצירה</button>}
         </div>
         <p className="muted" style={{ marginTop: 8 }}>עד 80 קבצים בחבילה, כל אחד עד 20MB. מסמכים סרוקים ותמונות נקראים לאט יותר, עד דקה ויותר לקובץ.</p>
-        {reading && <p role="status">קוראים את הקבצים...</p>}
       </div>
 
       {run.rows.length > 0 && (

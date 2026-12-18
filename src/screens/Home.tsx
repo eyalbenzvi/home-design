@@ -1,6 +1,7 @@
 import { useMemo } from 'react';
 import { startNewProject } from '../App';
 import { currentAlerts } from '../lib/alerts';
+import { BundlePicker } from './BundlePicker';
 import { daysBetween, formatDateHe, toISODate } from '../lib/calc';
 import { useApp, useProject } from '../store/store';
 import { Page } from '../ui/ui';
@@ -47,6 +48,11 @@ export function Home() {
   return (
     <Page title={project.settings.projectName}>
       <MoveInCounter date={project.profile.moveInDate} />
+      <div className="card" data-testid="home-upload">
+        <h2>העלאת מסמכים</h2>
+        <p>יש לכם קובץ zip או תיקייה עם הניירת של הבית? העלו הכול כאן. הצעות מחיר, תוכניות, קבלות ותעודות אחריות יזוהו וייכנסו כל אחד למקום שלו.</p>
+        <BundlePicker />
+      </div>
       {!project.profile.completed && (
         <div className="card">
           <h2>מתחילים מכאן</h2>
@@ -54,11 +60,6 @@ export function Home() {
           <a className="btn btn-primary" href="#/profile">למילוי פרופיל הבית</a>
         </div>
       )}
-      <div className="card">
-        <h2>יש לכם ניירת של הבית?</h2>
-        <p>העלו בבת אחת הצעות מחיר, תוכניות, קבלות ותעודות אחריות, גם כקובץ zip. כל מסמך ייכנס למקום שלו.</p>
-        <a className="btn" href="#/bundle">העלאת חבילת מסמכים</a>
-      </div>
       <h2>דברים שכדאי לשים לב אליהם</h2>
       {alerts.length === 0 ? (
         <p className="empty">אין כרגע התראות.</p>

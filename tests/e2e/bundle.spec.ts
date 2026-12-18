@@ -35,14 +35,15 @@ test('31. חבילת מסמכים: zip וקבצים יחד, כל מסמך מזו
   });
 
   await open(page, '');
-  await page.getByRole('link', { name: 'העלאת חבילת מסמכים' }).click();
-  await expect(page.getByRole('heading', { name: 'חבילת מסמכים', level: 1 })).toBeVisible();
+  // מעלים ישר ממסך הבית, והאפליקציה עוברת לבד למסך הדוח
+  await expect(page.getByTestId('home-upload').getByRole('button', { name: /העלאת קבצים או קובץ zip/ })).toBeVisible();
 
   // zip אחד ועוד קובץ בודד, בבחירה אחת
   await page.getByTestId('bundle-files').setInputFiles([
     { name: 'הבית.zip', mimeType: 'application/zip', buffer: bundleZip() },
     { name: 'quote-no-vat.pdf', mimeType: 'application/pdf', buffer: Buffer.from(file('quote-no-vat.pdf')) },
   ]);
+  await expect(page.getByRole('heading', { name: 'חבילת מסמכים', level: 1 })).toBeVisible();
   await expect(summary(page)).toBeVisible({ timeout: 240_000 });
   await expect(summary(page)).toHaveText('נוספו: 2 הצעות מחיר, תוכנית אחת (5 חדרים), תעודת אחריות אחת, קבלה אחת, חוזה אחד, מסמך אחר אחד. 3 קבצים לא נוספו.');
 
@@ -83,7 +84,7 @@ test('31. חבילת מסמכים: zip וקבצים יחד, כל מסמך מזו
   await expect(page.getByTestId('warranty')).toContainText('01/06/2028');
 
   // הדוח נשאר כשחוזרים למסך. הסרה של קובץ אחד מוציאה רק אותו
-  await page.getByRole('link', { name: 'חבילת מסמכים' }).click();
+  await open(page, 'bundle');
   await row(page, 'receipt-1042.txt').getByRole('button', { name: /^הסרה/ }).click();
   await expect(row(page, 'receipt-1042.txt')).toHaveAttribute('data-status', 'removed');
   await open(page, 'documents');

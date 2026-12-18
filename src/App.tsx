@@ -19,6 +19,7 @@ const View3D = lazy(() => import('./screens/View3D').then((m) => ({ default: m.V
 
 export const NAV = [
   { path: '', label: 'בית', icon: '⌂' },
+  { path: 'bundle', label: 'העלאת מסמכים', icon: '⇪' },
   { path: 'profile', label: 'פרופיל הבית', icon: '☰' },
   { path: 'rooms', label: 'חדרים', icon: '▦' },
   { path: 'view3d', label: 'הדמיה תלת ממדית', icon: '◈' },
@@ -31,7 +32,7 @@ export const NAV = [
   { path: 'settings', label: 'הגדרות', icon: '⚙' },
 ] as const;
 
-const BOTTOM = ['', 'rooms', 'shopping', 'quotes'];
+const BOTTOM = ['', 'bundle', 'rooms', 'quotes'];
 
 /** אם יש שינויים שלא נשמרו לקובץ, מבקש אישור לפני פעולה שמחליפה את הפרויקט. */
 export async function confirmDiscard(dirty: boolean, action: string): Promise<boolean> {

@@ -4,6 +4,7 @@ import { KIND_MIME, validateUpload } from '../lib/filetype';
 import { DOC_TYPES, newId, UserError } from '../lib/schema';
 import { addFile, getFile, removeFile, update, useProject } from '../store/store';
 import { confirmDialog, download, Empty, Field, FileButton, notify, NumField, Page, SelectField, TextField } from '../ui/ui';
+import { BundlePicker } from './BundlePicker';
 import { DateField } from './Timeline';
 
 function Library() {
@@ -31,13 +32,13 @@ function Library() {
       <div className="card">
         <h2>הרבה מסמכים בבת אחת</h2>
         <p>יש לכם תיקייה או קובץ zip עם כל הניירת? העלו הכול יחד, והמערכת תזהה מה כל קובץ ותכניס אותו למקום שלו.</p>
-        <a className="btn btn-primary" href="#/bundle">חבילת מסמכים</a>
+        <BundlePicker />
       </div>
       <div className="card">
-        <h2>הוספת מסמך</h2>
+        <h2>הוספת מסמך אחד, עם סוג שאתם בוחרים</h2>
         <div className="grid wide">
           <SelectField label="סוג המסמך" value={type} onChange={setType} options={DOC_TYPES} />
-          <FileButton label="בחירת קובץ" className="btn btn-primary" testId="doc-file" onFile={upload} />
+          <FileButton label="בחירת קובץ אחד" className="btn" testId="doc-file" onFile={upload} />
         </div>
         <p className="muted" style={{ marginTop: 8 }}>PDF, Word, Excel או תמונה, עד 20MB. הקובץ נשמר במכשיר ובקובץ הפרויקט, ולא נשלח לשום מקום.</p>
       </div>
