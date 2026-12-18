@@ -2,7 +2,8 @@ name: בנייה, בדיקות ופרסום ל-GitHub Pages
 
 on:
   push:
-    branches: [main]
+    # main מפרסם. ענפי העבודה רק בונים ובודקים
+    branches: [main, 'claude/**']
   pull_request:
   workflow_dispatch:
 
