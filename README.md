@@ -31,7 +31,7 @@ npm start
 הפרסום נעשה על ידי GitHub Actions, בלי פרסום ידני של ענף:
 
 1. בהגדרות המאגר: Settings, Pages, ובשדה Source בוחרים **GitHub Actions**. זו פעולה חד פעמית.
-2. כל דחיפה לענף `main` מריצה את `.github/workflows/pages.yml`: בדיקת טיפוסים, ESLint, כל הבדיקות, בנייה, העלאת `dist/` ופרסום.
+2. כל דחיפה לענף הראשי של המאגר (default branch) מריצה את `.github/workflows/pages.yml`: בדיקת טיפוסים, ESLint, כל הבדיקות, בנייה, העלאת `dist/` ופרסום.
 3. האפליקציה תהיה זמינה בכתובת `https://<שם-המשתמש>.github.io/home-design/`.
 
 נתיב הבסיס `/home-design/` מוגדר ב-`vite.config.ts`. הניווט בתוך האפליקציה נעשה ב-hash (למשל `#/rooms`), ולכן רענון של כל מסך עובד גם ב-Pages.
