@@ -13,6 +13,7 @@ import { Settings } from './screens/Settings';
 const Measure = lazy(() => import('./screens/Measure').then((m) => ({ default: m.Measure })));
 const Quotes = lazy(() => import('./screens/Quotes').then((m) => ({ default: m.Quotes })));
 const Documents = lazy(() => import('./screens/Documents').then((m) => ({ default: m.Documents })));
+const Bundle = lazy(() => import('./screens/Bundle').then((m) => ({ default: m.Bundle })));
 
 const View3D = lazy(() => import('./screens/View3D').then((m) => ({ default: m.View3D })));
 
@@ -86,6 +87,7 @@ function Screen({ route }: { route: string[] }) {
     case 'quotes': return <Quotes sub={route.slice(1)} />;
     case 'timeline': return <Timeline />;
     case 'documents': return <Documents />;
+    case 'bundle': return <Bundle />;
     case 'settings': return <Settings />;
     case 'menu': return <Menu />;
     default:

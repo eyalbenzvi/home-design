@@ -29,6 +29,11 @@ function Library() {
   return (
     <>
       <div className="card">
+        <h2>הרבה מסמכים בבת אחת</h2>
+        <p>יש לכם תיקייה או קובץ zip עם כל הניירת? העלו הכול יחד, והמערכת תזהה מה כל קובץ ותכניס אותו למקום שלו.</p>
+        <a className="btn btn-primary" href="#/bundle">חבילת מסמכים</a>
+      </div>
+      <div className="card">
         <h2>הוספת מסמך</h2>
         <div className="grid wide">
           <SelectField label="סוג המסמך" value={type} onChange={setType} options={DOC_TYPES} />

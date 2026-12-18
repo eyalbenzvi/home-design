@@ -2,7 +2,7 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 import { sizeReport, addRoom, fx, open, uploadQuote, waitForAutosave } from './helpers';
 
-const ROUTES = ['', 'profile', 'rooms', 'view3d', 'measure', 'decisions', 'shopping', 'quotes', 'timeline', 'documents', 'settings'];
+const ROUTES = ['', 'profile', 'rooms', 'view3d', 'measure', 'decisions', 'shopping', 'quotes', 'timeline', 'documents', 'bundle', 'settings'];
 
 /** עוקב אחרי כל בקשת רשת והפרת CSP בדף, כולל בקשות מתוך Workers. */
 function watchNetwork(page: Page) {

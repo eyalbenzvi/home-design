@@ -54,6 +54,11 @@ export function Home() {
           <a className="btn btn-primary" href="#/profile">למילוי פרופיל הבית</a>
         </div>
       )}
+      <div className="card">
+        <h2>יש לכם ניירת של הבית?</h2>
+        <p>העלו בבת אחת הצעות מחיר, תוכניות, קבלות ותעודות אחריות, גם כקובץ zip. כל מסמך ייכנס למקום שלו.</p>
+        <a className="btn" href="#/bundle">העלאת חבילת מסמכים</a>
+      </div>
       <h2>דברים שכדאי לשים לב אליהם</h2>
       {alerts.length === 0 ? (
         <p className="empty">אין כרגע התראות.</p>
