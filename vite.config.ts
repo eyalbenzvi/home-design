@@ -7,7 +7,8 @@ export const BASE = '/home-design/';
 const CSP = [
   "default-src 'self'",
   "connect-src 'self'",
-  "script-src 'self' 'wasm-unsafe-eval' blob:",
+  // 'unsafe-eval' נדרש רק ל-heic2any (המרת HEIC), שמריץ את libheif דרך eval. ראו DECISIONS.md
+  "script-src 'self' 'wasm-unsafe-eval' 'unsafe-eval' blob:",
   "worker-src 'self' blob:",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' blob: data:",

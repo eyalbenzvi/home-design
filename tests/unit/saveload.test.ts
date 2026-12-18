@@ -26,7 +26,7 @@ function fullProject(): { project: Project; files: Map<string, Uint8Array> } {
   project.quotes = [{
     id: 'q1', supplier: 'נגריית הדוגמה בע"מ', date: '2026-12-01', validUntil: '2030-12-31', vatMode: 'excluded',
     lines: [{ id: 'l1', description: 'ארון', qty: 1, unitPrice: 4200, total: 4200, confidence: 0.93, needsReview: false }],
-    subtotal: 4200, vatAmount: 756, total: 4956, terms: { installation: true, delivery: false, warranty: true }, fileId: 'file_pdf', notes: '', source: 'file', createdAt: '2026-12-03T00:00:00.000Z',
+    subtotal: 4200, discount: null, vatAmount: 756, total: 4956, terms: { installation: true, delivery: false, warranty: true }, fileId: 'file_pdf', notes: '', source: 'file', createdAt: '2026-12-03T00:00:00.000Z',
   }];
   project.tasks = addTemplateTasks([], '2027-03-01', (() => { let i = 0; return () => `task_${(i += 1)}`; })());
   project.documents = [{ id: 'doc1', name: 'קבלה על מקרר', type: 'קבלה', fileId: 'file_pdf', addedAt: '2026-12-04T00:00:00.000Z', notes: '' }];

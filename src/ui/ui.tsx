@@ -224,7 +224,7 @@ export function FileButton(props: { label: string; accept?: string; capture?: bo
         type="file"
         className="visually-hidden"
         tabIndex={-1}
-        aria-label={props.label}
+        aria-hidden="true"
         accept={props.accept}
         capture={props.capture ? 'environment' : undefined}
         data-testid={props.testId}

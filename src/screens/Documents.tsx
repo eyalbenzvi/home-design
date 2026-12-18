@@ -57,12 +57,12 @@ function Library() {
                 <span className="chip">{d.type}</span>
                 <span className="muted">נוסף ב-{formatDateHe(d.addedAt.slice(0, 10))}</span>
                 {meta && data ? (
-                  <button type="button" className="btn" aria-label={`הורדת ${d.name}`} onClick={() => download(meta.name, data, meta.mime)}>הורדה</button>
+                  <button type="button" className="btn" aria-label={`הורדה: ${d.name}`} onClick={() => download(meta.name, data, meta.mime)}>הורדה</button>
                 ) : <span className="chip warn">הקובץ חסר</span>}
                 <button
                   type="button"
                   className="btn btn-danger"
-                  aria-label={`מחיקת ${d.name}`}
+                  aria-label={`מחיקה: ${d.name}`}
                   onClick={async () => {
                     if (await confirmDialog({ title: 'מחיקת מסמך', message: `למחוק את "${d.name}"?`, confirmLabel: 'מחיקה', danger: true })) {
                       if (d.fileId) removeFile(d.fileId);
@@ -102,7 +102,7 @@ function Warranties() {
               <li key={w.id} className="shop-item" data-testid="warranty">
                 <span className="grow"><strong>{w.item}</strong>{w.supplier ? `, ${w.supplier}` : ''}. באחריות עד {formatDateHe(end)}</span>
                 {days < 0 ? <span className="chip">האחריות הסתיימה</span> : days <= 30 ? <span className="chip warn">מסתיימת בעוד {days} ימים</span> : <span className="chip ok">בתוקף</span>}
-                <button type="button" className="btn btn-danger" aria-label={`מחיקת האחריות על ${w.item}`} onClick={() => update((p) => ({ ...p, warranties: p.warranties.filter((x) => x.id !== w.id) }))}>מחיקה</button>
+                <button type="button" className="btn btn-danger" aria-label={`מחיקה: האחריות על ${w.item}`} onClick={() => update((p) => ({ ...p, warranties: p.warranties.filter((x) => x.id !== w.id) }))}>מחיקה</button>
               </li>
             );
           })}

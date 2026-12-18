@@ -3,6 +3,10 @@ import { defineConfig } from '@playwright/test';
 const PORT = 4173;
 export const APP_URL = `http://127.0.0.1:${PORT}/home-design/`;
 
+// בלי locale של UTF-8 כרומיום מחליף שם קובץ עברי בהורדה ב-"download"
+process.env.LANG = process.env.LANG || 'C.UTF-8';
+process.env.LC_ALL = process.env.LC_ALL || 'C.UTF-8';
+
 export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 90_000,

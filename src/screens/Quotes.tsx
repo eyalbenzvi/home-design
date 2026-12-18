@@ -20,7 +20,7 @@ let pendingDraft: Draft | null = null;
 
 function emptyQuote(): Quote {
   return {
-    id: newId('quote'), supplier: '', date: null, validUntil: null, vatMode: 'unknown', lines: [], subtotal: null, vatAmount: null, total: null,
+    id: newId('quote'), supplier: '', date: null, validUntil: null, vatMode: 'unknown', lines: [], subtotal: null, discount: null, vatAmount: null, total: null,
     terms: { installation: false, delivery: false, warranty: false }, fileId: null, notes: '', source: 'manual', createdAt: new Date().toISOString(),
   };
 }
@@ -30,7 +30,7 @@ export function fromParsed(parsed: ParsedQuote): Quote {
     ...emptyQuote(),
     supplier: parsed.supplier, date: parsed.date, validUntil: parsed.validUntil, vatMode: parsed.vatMode,
     lines: parsed.lines.map((l) => ({ id: newId('line'), ...l })),
-    subtotal: parsed.subtotal, vatAmount: parsed.vatAmount, total: parsed.total, terms: { ...parsed.terms }, source: 'file',
+    subtotal: parsed.subtotal, discount: parsed.discount, vatAmount: parsed.vatAmount, total: parsed.total, terms: { ...parsed.terms }, source: 'file',
   };
 }
 
@@ -97,7 +97,7 @@ function Editor({ initial }: { initial: Draft }) {
               <NumField label={`כמות שורה ${i + 1}`} value={line.qty} onChange={(v) => setLine(line.id, { qty: v })} />
               <NumField label={`מחיר יחידה שורה ${i + 1}`} value={line.unitPrice} onChange={(v) => setLine(line.id, { unitPrice: v })} />
               <NumField label={`סה"כ שורה ${i + 1}`} value={line.total} onChange={(v) => setLine(line.id, { total: v })} />
-              <button type="button" className="btn btn-danger" aria-label={`מחיקת שורה ${i + 1}`} onClick={() => setQuote((q) => ({ ...q, lines: q.lines.filter((l) => l.id !== line.id) }))}>מחיקה</button>
+              <button type="button" className="btn btn-danger" aria-label={`מחיקה: שורה ${i + 1}`} onClick={() => setQuote((q) => ({ ...q, lines: q.lines.filter((l) => l.id !== line.id) }))}>מחיקה</button>
             </div>
           </div>
         ))}
@@ -111,6 +111,7 @@ function Editor({ initial }: { initial: Draft }) {
         <h2>סיכומים ותנאים</h2>
         <div className="grid wide">
           <NumField label='סיכום ביניים (לפני מע"מ)' value={quote.subtotal} onChange={(v) => set({ subtotal: v })} />
+          <NumField label="הנחה כללית" value={quote.discount} onChange={(v) => set({ discount: v })} />
           <NumField label='סכום המע"מ' value={quote.vatAmount} onChange={(v) => set({ vatAmount: v })} />
           <NumField label='סה"כ לתשלום' value={quote.total} onChange={(v) => set({ total: v })} />
         </div>
@@ -246,7 +247,7 @@ function List() {
                     <button
                       type="button"
                       className="btn btn-danger"
-                      aria-label={`מחיקת ההצעה של ${name}`}
+                      aria-label={`מחיקה: ההצעה של ${name}`}
                       onClick={async () => {
                         if (await confirmDialog({ title: 'מחיקת הצעה', message: `למחוק את ההצעה של ${name}?`, confirmLabel: 'מחיקה', danger: true })) {
                           if (q.fileId) removeFile(q.fileId);

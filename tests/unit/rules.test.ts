@@ -9,7 +9,7 @@ const TODAY = '2026-12-18';
 const goodQuote = (patch: Partial<Quote> = {}): Quote => ({
   id: 'q1', supplier: 'ספק לדוגמה', date: '2026-12-01', validUntil: '2027-01-31', vatMode: 'excluded',
   lines: [{ id: 'l1', description: 'ארון', qty: 2, unitPrice: 500, total: 1000, confidence: 1, needsReview: false }],
-  subtotal: 1000, vatAmount: 180, total: 1180, terms: { installation: true, delivery: true, warranty: true },
+  subtotal: 1000, discount: null, vatAmount: 180, total: 1180, terms: { installation: true, delivery: true, warranty: true },
   fileId: null, notes: '', source: 'manual', createdAt: '2026-12-01T00:00:00.000Z', ...patch,
 });
 const project = (patch: Partial<Project> = {}): Project => ({ ...createEmptyProject(), ...patch });

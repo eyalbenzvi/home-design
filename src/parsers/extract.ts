@@ -157,8 +157,18 @@ export async function extractLines(data: Uint8Array, env: ExtractEnv, mode: OcrM
         return { kind, lines: rowsToLines(await env.sheetRows(data)), usedOcr: false, warnings: [] };
       case 'csv': {
         const text = new TextDecoder('utf-8').decode(data).replace(/^\ufeff/, '');
-        // טבלה: לפחות שתי שורות עם שני מפרידים ומעלה
-        const tabular = text.split(/\r?\n/).filter((l) => (l.match(/[,;\t]/g) ?? []).length >= 2).length >= 2;
+        // טבלה: רוב השורות עם אותו מספר מפרידים. פסיקים בתוך משפטים ("7,300 ש"ח, כולל...") אינם טבלה
+        const rows = text.split(/\r?\n/).filter((l) => l.trim());
+        const counts = new Map<string, number>();
+        for (const row of rows) {
+          // "7,300 ש"ח" הוא סכום ולא שני תאים
+          const bare = row.replace(/\d{1,3}(,\d{3})+\s*(ש"ח|₪)/g, '0');
+          for (const d of [',', ';', '\t']) {
+            const n = bare.split(d).length - 1;
+            if (n >= 2 && !(d === ',' && /, /.test(bare))) counts.set(`${d}${n}`, (counts.get(`${d}${n}`) ?? 0) + 1);
+          }
+        }
+        const tabular = Math.max(0, ...counts.values()) >= Math.max(2, rows.length * 0.4);
         const lines = tabular ? rowsToLines(await env.sheetRows(text)) : text.split(/\r?\n/).map((t) => ({ text: normalizeText(t) })).filter((l) => l.text);
         return { kind, lines, usedOcr: false, warnings: [] };
       }

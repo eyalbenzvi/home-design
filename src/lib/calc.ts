@@ -157,7 +157,7 @@ export function linesSum(quote: Pick<Quote, 'lines'>): number {
 
 /** בדיקת חשבון להצעת מחיר. מחזירה רשימת אי התאמות (ריקה כשהכול מסתדר). */
 export function checkQuoteMath(
-  quote: Pick<Quote, 'lines' | 'subtotal' | 'vatAmount' | 'total' | 'vatMode'>,
+  quote: Pick<Quote, 'lines' | 'subtotal' | 'vatAmount' | 'total' | 'vatMode'> & { discount?: number | null },
   vatRate: number,
   tolAbs = 1,
   tolPct = 0.01,
@@ -174,21 +174,24 @@ export function checkQuoteMath(
   }
   if (quote.lines.length === 0) return issues;
   const sum = linesSum(quote);
+  const discount = quote.discount ?? 0;
   if (quote.subtotal !== null) {
     if (!eq(sum, quote.subtotal)) issues.push({ kind: 'subtotal', expected: sum, actual: quote.subtotal });
     if (quote.total !== null) {
+      const net = round(quote.subtotal - discount, 2);
       const expected =
         quote.vatAmount !== null
-          ? round(quote.subtotal + quote.vatAmount, 2)
+          ? round(net + quote.vatAmount, 2)
           : quote.vatMode === 'excluded'
-            ? round(quote.subtotal * (1 + vatRate), 2)
-            : quote.subtotal;
+            ? round(net * (1 + vatRate), 2)
+            : net;
       if (!eq(expected, quote.total)) issues.push({ kind: 'total', expected, actual: quote.total });
     }
   } else if (quote.total !== null) {
-    const withVat = round(sum * (1 + vatRate), 2);
+    const net = round(sum - discount, 2);
+    const withVat = round(net * (1 + vatRate), 2);
     const candidates =
-      quote.vatAmount !== null ? [round(sum + quote.vatAmount, 2)] : quote.vatMode === 'excluded' ? [withVat] : [sum, withVat];
+      quote.vatAmount !== null ? [round(net + quote.vatAmount, 2)] : quote.vatMode === 'excluded' ? [withVat] : [net, withVat];
     if (!candidates.some((c) => eq(c, quote.total as number))) {
       issues.push({ kind: 'total', expected: candidates[0], actual: quote.total });
     }
@@ -198,7 +201,7 @@ export function checkQuoteMath(
 
 /** הסכום לתשלום כולל מע"מ, לצורך השוואה בין הצעות. null אם אין מספיק נתונים. */
 export function quoteTotalInclVat(
-  quote: Pick<Quote, 'lines' | 'subtotal' | 'vatAmount' | 'total' | 'vatMode'>,
+  quote: Pick<Quote, 'lines' | 'subtotal' | 'vatAmount' | 'total' | 'vatMode'> & { discount?: number | null },
   vatRate: number,
 ): number | null {
   if (quote.total !== null) {
@@ -209,8 +212,9 @@ export function quoteTotalInclVat(
     }
     return quote.total;
   }
-  const base = quote.subtotal ?? (quote.lines.length ? linesSum(quote) : null);
-  if (base === null) return null;
+  const gross = quote.subtotal ?? (quote.lines.length ? linesSum(quote) : null);
+  if (gross === null) return null;
+  const base = round(gross - (quote.discount ?? 0), 2);
   if (quote.vatAmount !== null) return round(base + quote.vatAmount, 2);
   return quote.vatMode === 'excluded' ? round(base * (1 + vatRate), 2) : base;
 }

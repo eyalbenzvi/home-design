@@ -35,7 +35,7 @@ function ItemRow({ item }: { item: ShoppingItem }) {
         </span>
         {item.source === 'auto' && <span className={item.edited ? 'chip warn' : 'chip info'}>{item.edited ? 'נערך ידנית' : 'מחושב אוטומטית'}</span>}
         {item.source === 'decision' && <span className="chip ok">מהחלטה</span>}
-        <button type="button" className="btn" aria-expanded={editing} aria-label={`עריכת ${item.name}`} onClick={() => setEditing(!editing)}>{editing ? 'סגירה' : 'עריכה'}</button>
+        <button type="button" className="btn" aria-expanded={editing} aria-label={`${editing ? 'סגירה' : 'עריכה'}: ${item.name}`} onClick={() => setEditing(!editing)}>{editing ? 'סגירה' : 'עריכה'}</button>
       </div>
       {editing && (
         <div className="grid" style={{ padding: '8px 0 14px' }}>

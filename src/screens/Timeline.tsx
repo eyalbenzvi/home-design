@@ -26,7 +26,7 @@ function TaskRow({ task, today }: { task: Task; today: string }) {
         <span className={`grow ${task.done ? 'done-text' : ''}`}><strong>{task.title}</strong>{task.dueDate ? `, עד ${formatDateHe(task.dueDate)}` : ''}</span>
         <span className="chip">{task.category}</span>
         {late && <span className="chip warn">באיחור</span>}
-        <button type="button" className="btn" aria-expanded={editing} aria-label={`עריכת ${task.title}`} onClick={() => setEditing(!editing)}>{editing ? 'סגירה' : 'עריכה'}</button>
+        <button type="button" className="btn" aria-expanded={editing} aria-label={`${editing ? 'סגירה' : 'עריכה'}: ${task.title}`} onClick={() => setEditing(!editing)}>{editing ? 'סגירה' : 'עריכה'}</button>
       </div>
       {editing && (
         <div className="grid wide" style={{ padding: '8px 0 14px' }}>

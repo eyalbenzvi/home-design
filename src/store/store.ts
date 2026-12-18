@@ -168,8 +168,10 @@ export async function exportArchive(): Promise<{ name: string; data: Uint8Array 
 }
 
 /** טוען פרויקט מקובץ. זורק UserError אם הקובץ לא תקין, והמצב הנוכחי לא משתנה. */
-export async function importArchive(data: Uint8Array): Promise<string[]> {
+/** onValid נקרא אחרי שהקובץ נמצא תקין ולפני שהפרויקט מוחלף (למשל כדי לעבור למסך הבית). */
+export async function importArchive(data: Uint8Array, onValid?: () => void): Promise<string[]> {
   const loaded = readArchive(data);
+  onValid?.();
   await replaceAll(loaded.project, loaded.files, false);
   return loaded.warnings;
 }

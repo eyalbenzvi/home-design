@@ -155,6 +155,7 @@ export const QuoteSchema = z.object({
   vatMode: z.enum(['included', 'excluded', 'unknown']).default('unknown'),
   lines: z.array(QuoteLineSchema).default([]),
   subtotal: nnum.default(null),
+  discount: nnum.default(null),
   vatAmount: nnum.default(null),
   total: nnum.default(null),
   terms: z

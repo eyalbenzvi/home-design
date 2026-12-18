@@ -1,6 +1,6 @@
 // רשימת קניות: פריטים אוטומטיים מחושבים מהחדרים, בלי לדרוס פריטים שהדייר ערך ידנית.
 import { curtainFabric, curtainRod, openingsArea, paintLiters, roomGeometry, tileBoxes, wallArea, round } from './calc';
-import { newId, type Project, type ShoppingItem } from './schema';
+import { newId, SHOPPING_CATEGORIES, type Project, type ShoppingItem } from './schema';
 
 export interface AutoItem {
   autoKey: string;
@@ -100,7 +100,16 @@ export function groupShopping(project: Pick<Project, 'shopping' | 'rooms'>, by: 
     if (!groups.has(title)) groups.set(title, []);
     groups.get(title)!.push(item);
   }
-  return [...groups.entries()].map(([title, items]) => ({ title, items }));
+  const entries = [...groups.entries()];
+  if (by === 'category') {
+    // סדר קבוע של קטגוריות, כדי שהרשימה לא תקפוץ אחרי עריכה
+    const order = (title: string) => {
+      const i = (SHOPPING_CATEGORIES as readonly string[]).indexOf(title);
+      return i < 0 ? SHOPPING_CATEGORIES.length : i;
+    };
+    entries.sort((a, b) => order(a[0]) - order(b[0]));
+  }
+  return entries.map(([title, items]) => ({ title, items }));
 }
 
 /** טקסט פשוט להעתקה והדבקה (למשל להודעה). */

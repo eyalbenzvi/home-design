@@ -1,4 +1,5 @@
 // סביבת הניתוח בדפדפן. כל ספרייה נטענת בעצלתיים, מאותו origin בלבד.
+import { UserError } from '../lib/schema';
 import type { ExtractEnv, OcrImage, PdfLib, PdfPage } from './extract';
 import { runOcr, TESS_PARAMS, type OcrMode, type Recognize, type TessData } from './ocrLines';
 import type { SourceLine } from './text';
@@ -54,9 +55,21 @@ const recognize: Recognize = async (image, langs) => {
 async function ocr(image: OcrImage, mode: OcrMode = 'text'): Promise<SourceLine[]> {
   clearTimeout(idleTimer);
   const input = image instanceof Uint8Array ? new Blob([image as BlobPart]) : image;
+  let timer: ReturnType<typeof setTimeout> | undefined;
   try {
-    return await runOcr(recognize, input, mode);
+    return await Promise.race([
+      runOcr(recognize, input, mode),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => {
+          // עוצרים את ה-Workers כדי לשחרר מעבד וזיכרון
+          for (const worker of workers.values()) void worker.then((w) => w.terminate()).catch(() => undefined);
+          workers.clear();
+          reject(new UserError('ocr-timeout', 'זיהוי הטקסט בקובץ נמשך יותר מדי זמן והופסק. אפשר לנסות קובץ קטן או חד יותר, או להזין את הפרטים ידנית.'));
+        }, OCR_TIMEOUT_MS);
+      }),
+    ]);
   } finally {
+    clearTimeout(timer);
     // משחררים את הזיכרון אחרי דקה בלי שימוש
     idleTimer = setTimeout(() => {
       for (const worker of workers.values()) void worker.then((w) => w.terminate()).catch(() => undefined);
@@ -77,8 +90,15 @@ async function loadPdf(): Promise<{ lib: PdfLib; params: Record<string, unknown>
   };
 }
 
+const MAX_RASTER_SIDE = 3200;
+/** אחרי הזמן הזה מפסיקים OCR ומבקשים הזנה ידנית, כדי שהמסך לא ייתקע. */
+export const OCR_TIMEOUT_MS = 75_000;
+
 async function rasterize(page: PdfPage): Promise<OcrImage> {
-  const viewport = page.getViewport({ scale: 2 });
+  // גיליון שרטוט גדול (A1/A0) בקנה מידה 2 יוצר תמונה ענקית ש-OCR לא מסיים לעבד. מגבילים את הצלע הארוכה
+  const base = page.getViewport({ scale: 1 });
+  const scale = Math.min(2, MAX_RASTER_SIDE / Math.max(base.width, base.height));
+  const viewport = page.getViewport({ scale });
   const canvas = document.createElement('canvas');
   canvas.width = Math.ceil(viewport.width);
   canvas.height = Math.ceil(viewport.height);

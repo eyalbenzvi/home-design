@@ -54,10 +54,11 @@ export async function saveToFile(): Promise<void> {
 export async function loadFromFile(data: Uint8Array, dirty: boolean): Promise<void> {
   if (!(await confirmDiscard(dirty, 'טעינת קובץ'))) return;
   try {
-    const warnings = await importArchive(data);
+    const warnings = await importArchive(data, () => {
+      window.location.hash = '#/';
+    });
     notify('הפרויקט נטען מהקובץ.');
     for (const w of warnings) notify(w, 'error');
-    window.location.hash = '#/';
   } catch (err) {
     notify(err instanceof UserError ? err.message : 'טעינת הקובץ נכשלה. הפרויקט הנוכחי לא השתנה.', 'error');
   }

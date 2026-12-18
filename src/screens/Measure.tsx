@@ -215,7 +215,7 @@ export function Measure() {
             <li key={m.id} className="shop-item">
               <span className="grow"><strong>{m.label}</strong>: {formatNum(m.meters, 3)} מטר{m.roomId && roomName.get(m.roomId) ? ` (${roomName.get(m.roomId)})` : ''}</span>
               <span className="chip">{m.method === 'camera' ? 'מצלמה' : 'ידני'}</span>
-              <button type="button" className="btn btn-danger" aria-label={`מחיקת המדידה ${m.label}`} onClick={() => update((p) => ({ ...p, measurements: p.measurements.filter((x) => x.id !== m.id) }))}>מחיקה</button>
+              <button type="button" className="btn btn-danger" aria-label={`מחיקה: המדידה ${m.label}`} onClick={() => update((p) => ({ ...p, measurements: p.measurements.filter((x) => x.id !== m.id) }))}>מחיקה</button>
             </li>
           ))}
         </ul>
