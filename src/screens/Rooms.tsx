@@ -1,8 +1,11 @@
 import { useState } from 'react';
 import { fitCheck, formatNum, roomGeometry } from '../lib/calc';
 import { newId, ROOM_STATUS, ROOM_TYPES, UserError, type Opening, type Room } from '../lib/schema';
+import { detectFileKind, KIND_MIME } from '../lib/filetype';
+import type { PlanVisual } from '../parsers/planBrowser';
 import type { PlanRoom } from '../parsers/text';
-import { update, useProject } from '../store/store';
+import { addFile, update, useProject } from '../store/store';
+import { PlanWorkspace } from './PlanWorkspace';
 import { Check, confirmDialog, Empty, FileButton, notify, NumField, Page, SelectField, TextField } from '../ui/ui';
 
 const patchRoom = (id: string, patch: Partial<Room>) =>
@@ -165,25 +168,67 @@ function PlanImport() {
   const [busy, setBusy] = useState(false);
   const [found, setFound] = useState<(PlanRoom & { use: boolean })[] | null>(null);
   const [messages, setMessages] = useState<string[]>([]);
+  const [plan, setPlan] = useState<PlanVisual | null>(null);
+  const [source, setSource] = useState<{ name: string; data: Uint8Array } | null>(null);
 
-  const analyze = async (data: Uint8Array) => {
+  const failure = (err: unknown) => setMessages([err instanceof UserError ? err.message : 'לא הצלחנו לנתח את התוכנית. אפשר להוסיף חדרים ידנית.']);
+
+  /** פותח את התוכנית כתמונה, עם החדרים שזוהו מהקירות. */
+  const openVisual = async (data: Uint8Array, pageNo = 1) => {
     setBusy(true);
-    setFound(null);
-    setMessages([]);
     try {
-      const [{ analyzePlanFile }, { browserEnv }] = await Promise.all([import('../parsers/extract'), import('../parsers/browserEnv')]);
-      const result = await analyzePlanFile(data, browserEnv);
-      setFound(result.rooms.map((r) => ({ ...r, use: true })));
-      setMessages(result.warnings);
+      const { readPlan } = await import('../parsers/planBrowser');
+      const result = await readPlan(data, pageNo);
+      setPlan(result);
+      return result;
     } catch (err) {
-      setMessages([err instanceof UserError ? err.message : 'לא הצלחנו לנתח את התוכנית. אפשר להוסיף חדרים ידנית.']);
+      failure(err);
+      return null;
     } finally {
       setBusy(false);
     }
   };
 
-  const confirm = () => {
-    const chosen = (found ?? []).filter((r) => r.use);
+  const analyze = async (name: string, data: Uint8Array) => {
+    setBusy(true);
+    setFound(null);
+    setMessages([]);
+    setPlan(null);
+    setSource({ name, data });
+    try {
+      const [{ analyzePlanFile }, { browserEnv }] = await Promise.all([import('../parsers/extract'), import('../parsers/browserEnv')]);
+      const measured = (rooms: PlanRoom[]) => rooms.filter((r) => (r.width && r.length) || r.area);
+      // 1. תוכנית עם טקסט ומידות כתובות (למשל PDF שהופק מתוכנת שרטוט פשוטה): קוראים ישר מהטקסט
+      const textOnly = await analyzePlanFile(data, { ...browserEnv, ocr: undefined, rasterize: undefined }).catch(() => null);
+      if (textOnly && measured(textOnly.rooms).length > 0) {
+        setFound(textOnly.rooms.map((r) => ({ ...r, use: true })));
+        return;
+      }
+      // 2. שרטוט אדריכלי או סריקה: שמות החדרים מ-OCR, והמידות מהקירות ומקנה המידה
+      const visual = await openVisual(data);
+      if (!visual || (visual.rooms.length > 0 && visual.dpi && visual.scale)) return;
+      // 3. תמונה של סקיצה עם מידות כתובות: אם OCR קורא מידות, הן עדיפות על תוכנית בלי קנה מידה
+      setBusy(true);
+      const scanned = await analyzePlanFile(data, browserEnv).catch(() => null);
+      if (scanned && measured(scanned.rooms).length > 0) {
+        setFound(scanned.rooms.map((r) => ({ ...r, use: true })));
+        setPlan(null);
+      }
+    } catch (err) {
+      failure(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const savePlanFile = () => {
+    if (!source) return;
+    const kind = detectFileKind(source.data);
+    const fileId = addFile(source.name, source.data, KIND_MIME[kind]);
+    update((p) => ({ ...p, documents: [...p.documents, { id: newId('doc'), name: source.name.replace(/\.[^.]+$/, ''), type: 'תוכנית', fileId, addedAt: new Date().toISOString(), notes: '' }] }));
+  };
+
+  const addRooms = (chosen: { name: string; type: string; width: number | null; length: number | null; area?: number | null }[]) => {
     update((p) => {
       const rooms = [...p.rooms];
       for (const r of chosen) {
@@ -196,15 +241,16 @@ function PlanImport() {
     });
     notify(`נוספו ${chosen.length} חדרים מהתוכנית. בדקו את המידות.`);
     setFound(null);
+    setPlan(null);
     setMessages([]);
   };
 
   return (
     <div className="card">
       <h2>יש לכם תוכנית של הבית?</h2>
-      <p>העלו PDF או תמונה של התוכנית. ננסה לזהות חדרים ומידות, ואתם תאשרו מה להוסיף. קובצי DWG לא נתמכים, מומלץ להמיר ל-PDF.</p>
-      <FileButton label="העלאת תוכנית" accept=".pdf,image/*,.heic" testId="plan-file" onFile={(_, data) => void analyze(data)} />
-      {busy && <p role="status" style={{ marginTop: 10 }}>מנתח את התוכנית. זה יכול לקחת כמה שניות...</p>}
+      <p>העלו PDF או תמונה של התוכנית. נזהה את החדרים ואת המידות שלהם מתוך השרטוט, ואתם תבדקו ותתקנו על גבי התוכנית לפני ההוספה. קובצי DWG לא נתמכים, מומלץ לייצא PDF.</p>
+      <FileButton label="העלאת תוכנית" accept=".pdf,image/*,.heic" testId="plan-file" onFile={(name, data) => void analyze(name, data)} />
+      {busy && <p role="status" style={{ marginTop: 10 }}>קוראים את התוכנית. בשרטוט גדול זה יכול לקחת עד חצי דקה...</p>}
       {messages.map((m) => <p key={m} className="alert info" style={{ marginTop: 10 }}>{m}</p>)}
       {found && found.length > 0 && (
         <div style={{ marginTop: 12 }} data-testid="plan-results">
@@ -217,8 +263,24 @@ function PlanImport() {
               onChange={(v) => setFound(found.map((x, j) => (j === i ? { ...x, use: v } : x)))}
             />
           ))}
-          <button type="button" className="btn btn-primary" disabled={!found.some((r) => r.use)} onClick={confirm}>הוספת החדרים שסומנו</button>
+          <div className="row">
+            <button type="button" className="btn btn-primary" disabled={!found.some((r) => r.use)} onClick={() => addRooms(found.filter((r) => r.use))}>הוספת החדרים שסומנו</button>
+            {!plan && source && <button type="button" className="btn" disabled={busy} onClick={() => void openVisual(source.data)}>סימון חדרים על התוכנית</button>}
+          </div>
         </div>
+      )}
+      {plan && source && (
+        <PlanWorkspace
+          key={`${source.name}-${plan.pageNo}`}
+          plan={plan}
+          busy={busy}
+          onPage={(pageNo) => void openVisual(source.data, pageNo)}
+          onConfirm={(rooms, keep) => {
+            if (keep) savePlanFile();
+            addRooms(rooms);
+          }}
+          onClose={() => setPlan(null)}
+        />
       )}
     </div>
   );

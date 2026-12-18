@@ -212,3 +212,28 @@ progress { width: 100%; height: 12px; accent-color: var(--brand); }
 .toast span { flex: 1; }
 .toast-error { background: #7a1a12; }
 @media (min-width: 900px) { .toasts { bottom: 20px; } }
+
+/* מסך התוכנית: התמונה עם מלבני החדרים מעליה */
+.plan-workspace { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 14px; }
+.plan-tools { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); align-items: end; margin-bottom: 12px; }
+.plan-tools .row { grid-column: 1 / -1; }
+.plan-scroll { overflow: auto; max-height: 75vh; border: 2px solid #6b7d75; border-radius: 10px; background: #fff; margin-bottom: 14px; }
+.plan-scroll:focus-visible { outline: 3px solid var(--focus, #0b57d0); outline-offset: 2px; }
+.plan-stage { position: relative; min-width: 100%; touch-action: pan-x pan-y; user-select: none; }
+.plan-stage.mode-draw, .plan-stage.mode-calibrate { cursor: crosshair; touch-action: none; }
+.plan-stage img { display: block; width: 100%; height: 100%; pointer-events: none; }
+.plan-box { position: absolute; border: 3px solid #b3261e; background: rgba(179, 38, 30, 0.10); cursor: move; touch-action: none; box-sizing: border-box; }
+.plan-box.selected { border-color: #0b57d0; background: rgba(11, 87, 208, 0.14); z-index: 2; }
+.plan-box.off { border-style: dashed; opacity: 0.55; }
+.plan-box:focus-visible { outline: 3px solid #0b57d0; outline-offset: 2px; }
+.plan-box-label { position: absolute; top: 2px; inset-inline-start: 2px; background: #fff; color: #17231f; font-size: 17px; line-height: 1.2; padding: 1px 6px; border-radius: 6px; white-space: nowrap; pointer-events: none; }
+.plan-handle { position: absolute; width: 44px; height: 44px; margin: -22px; touch-action: none; }
+.plan-handle::after { content: ''; position: absolute; inset: 14px; border-radius: 50%; background: #fff; border: 3px solid currentColor; }
+.plan-box { color: #b3261e; }
+.plan-box.selected { color: #0b57d0; }
+.plan-handle.nw { top: 0; left: 0; cursor: nwse-resize; }
+.plan-handle.ne { top: 0; right: 0; margin-right: -22px; cursor: nesw-resize; }
+.plan-handle.sw { bottom: 0; left: 0; cursor: nesw-resize; }
+.plan-handle.se { bottom: 0; right: 0; cursor: nwse-resize; }
+.plan-point { position: absolute; width: 18px; height: 18px; margin: -9px; border-radius: 50%; background: #0b57d0; border: 3px solid #fff; box-shadow: 0 0 0 2px #0b57d0; pointer-events: none; }
+.plan-box.unsure { border-style: dotted; border-color: #b96a00; color: #b96a00; background: rgba(185, 106, 0, 0.12); }

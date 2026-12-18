@@ -1,7 +1,8 @@
 // סביבת הניתוח בדפדפן. כל ספרייה נטענת בעצלתיים, מאותו origin בלבד.
 import { UserError } from '../lib/schema';
 import type { ExtractEnv, OcrImage, PdfLib, PdfPage } from './extract';
-import { runOcr, TESS_PARAMS, type OcrMode, type Recognize, type TessData } from './ocrLines';
+import { runOcr, tessWords, TESS_PARAMS, type OcrMode, type Recognize, type TessData } from './ocrLines';
+import type { VisionWord } from './planVision';
 import type { SourceLine } from './text';
 
 const base = import.meta.env.BASE_URL;
@@ -25,8 +26,9 @@ type TessWorker = {
 const workers = new Map<string, Promise<TessWorker>>();
 let idleTimer: ReturnType<typeof setTimeout> | undefined;
 
-function getOcrWorker(langs: 'heb+eng' | 'eng'): Promise<TessWorker> {
-  let promise = workers.get(langs);
+function getOcrWorker(langs: 'heb+eng' | 'eng' | 'heb', params: Record<string, string> = TESS_PARAMS): Promise<TessWorker> {
+  const key = `${langs}|${params.tessedit_pageseg_mode}`;
+  let promise = workers.get(key);
   if (!promise) {
     promise = (async () => {
       const { createWorker } = await import('tesseract.js');
@@ -38,11 +40,11 @@ function getOcrWorker(langs: 'heb+eng' | 'eng'): Promise<TessWorker> {
         workerBlobURL: false,
         cacheMethod: 'none',
       })) as unknown as TessWorker;
-      await worker.setParameters(TESS_PARAMS);
+      await worker.setParameters(params);
       return worker;
     })();
-    workers.set(langs, promise);
-    promise.catch(() => workers.delete(langs));
+    workers.set(key, promise);
+    promise.catch(() => workers.delete(key));
   }
   return promise;
 }
@@ -78,7 +80,49 @@ async function ocr(image: OcrImage, mode: OcrMode = 'text'): Promise<SourceLine[
   }
 }
 
-async function loadPdf(): Promise<{ lib: PdfLib; params: Record<string, unknown> }> {
+function stopWorkers(): void {
+  for (const worker of workers.values()) void worker.then((w) => w.terminate()).catch(() => undefined);
+  workers.clear();
+}
+
+/**
+ * OCR של טקסט מפוזר (PSM 11), למילים עם מיקום. מתאים לשרטוטים, שבהם הטקסט מפוזר על כל הדף.
+ * תמונה גדולה מחולקת לאריחים חופפים, כי tesseract מפספס טקסט קטן בתמונה ענקית.
+ */
+export async function ocrSparseWords(canvas: HTMLCanvasElement, langs: 'heb' | 'eng', deadline: number): Promise<VisionWord[]> {
+  clearTimeout(idleTimer);
+  const worker = await getOcrWorker(langs, { tessedit_pageseg_mode: '11', preserve_interword_spaces: '1' });
+  const TILE = 1500;
+  const OVERLAP = 200;
+  const words: VisionWord[] = [];
+  const tile = document.createElement('canvas');
+  try {
+    for (let y = 0; y < canvas.height; y += TILE - OVERLAP) {
+      for (let x = 0; x < canvas.width; x += TILE - OVERLAP) {
+        const w = Math.min(TILE, canvas.width - x);
+        const h = Math.min(TILE, canvas.height - y);
+        if (w < 60 || h < 60) continue;
+        if (Date.now() > deadline) {
+          stopWorkers();
+          throw new UserError('ocr-timeout', 'זיהוי הטקסט בתוכנית נמשך יותר מדי זמן והופסק. אפשר לסמן את החדרים על התוכנית ידנית.');
+        }
+        tile.width = w;
+        tile.height = h;
+        tile.getContext('2d')!.drawImage(canvas, x, y, w, h, 0, 0, w, h);
+        const data = (await worker.recognize(tile, {}, { blocks: true })).data as TessData;
+        for (const t of tessWords(data)) {
+          if ((t.conf ?? 0) < 40) continue;
+          words.push({ text: t.text, conf: t.conf ?? 0, x0: t.x0 + x, x1: t.x1 + x, y0: t.y + y, y1: t.y + t.h + y });
+        }
+      }
+    }
+  } finally {
+    idleTimer = setTimeout(stopWorkers, 60_000);
+  }
+  return words;
+}
+
+export async function loadPdf(): Promise<{ lib: PdfLib; params: Record<string, unknown> }> {
   const [pdfjs, workerUrl] = await Promise.all([
     import('pdfjs-dist'),
     import('pdfjs-dist/build/pdf.worker.min.mjs?url').then((m) => m.default),
@@ -106,7 +150,7 @@ async function rasterize(page: PdfPage): Promise<OcrImage> {
   return canvas;
 }
 
-async function heicToJpeg(data: Uint8Array): Promise<OcrImage> {
+export async function heicToJpeg(data: Uint8Array): Promise<OcrImage> {
   const { default: heic2any } = await import('heic2any');
   const out = await heic2any({ blob: new Blob([data as BlobPart], { type: 'image/heic' }), toType: 'image/jpeg', quality: 0.9 });
   return Array.isArray(out) ? out[0] : out;

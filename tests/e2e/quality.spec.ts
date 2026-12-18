@@ -237,3 +237,102 @@ test('22. ניתוב hash: קישור ישיר, כתובת לא מוכרת, עב
   await page.goBack();
   await expect(page.locator('main h1')).toHaveText('החלטות');
 });
+
+/** נקודה על התוכנית לפי מילימטרים על דף A3 לרוחב (420 על 297). */
+async function planPoint(page: Page, mmX: number, mmY: number) {
+  const stage = page.getByTestId('plan-stage');
+  await stage.scrollIntoViewIfNeeded();
+  const box = (await stage.boundingBox())!;
+  return { x: box.x + (mmX / 420) * box.width, y: box.y + (mmY / 297) * box.height };
+}
+const planRoom = (page: Page, name: string) => page.getByTestId('plan-room').filter({ has: page.getByText(`להוסיף: ${name} (`) });
+async function expectDims(page: Page, name: string, width: number, length: number) {
+  const row = planRoom(page, name);
+  await expect(row).toHaveCount(1);
+  const w = Number(await row.getByLabel('רוחב בתוכנית (מטר)').inputValue());
+  const l = Number(await row.getByLabel('אורך בתוכנית (מטר)').inputValue());
+  expect(Math.abs(w - width), `${name}: רוחב ${w}, ציפינו ל-${width}`).toBeLessThanOrEqual(0.1001);
+  expect(Math.abs(l - length), `${name}: אורך ${l}, ציפינו ל-${length}`).toBeLessThanOrEqual(0.1001);
+}
+
+test('23. תוכנית אדריכלית בלי שכבת טקסט: חדרים ומידות מהקירות ומקנה המידה, תיקון על התוכנית והוספה לבית', async ({ page }) => {
+  test.setTimeout(180_000);
+  await open(page, 'rooms');
+  await page.getByTestId('plan-file').setInputFiles(fx('floorplan-cad.pdf'));
+  await expect(page.getByTestId('plan-workspace')).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByTestId('plan-scale')).toContainText('1:100');
+
+  // המידות האמיתיות של התוכנית הבדויה: חדר 3.2 על 3.2, ממ"ד 3.75 על 3, מטבח 4 על 3
+  await expectDims(page, 'חדר', 3.2, 3.2);
+  await expectDims(page, 'ממ"ד', 3.75, 3);
+  await expectDims(page, 'מטבח', 4, 3);
+  const before = await page.getByTestId('plan-box').count();
+
+  // חדר האמבטיה צר והכיתוב שלו נחתך: מסמנים אותו ידנית בגרירה
+  await page.getByRole('button', { name: 'סימון חדר' }).click();
+  const from = await planPoint(page, 205.5, 90);
+  const to = await planPoint(page, 223.5, 120);
+  await page.mouse.move(from.x, from.y);
+  await page.mouse.down();
+  await page.mouse.move((from.x + to.x) / 2, (from.y + to.y) / 2, { steps: 4 });
+  await page.mouse.move(to.x, to.y, { steps: 4 });
+  await page.mouse.up();
+  await expect(page.getByTestId('plan-box')).toHaveCount(before + 1);
+  const drawn = page.getByTestId('plan-room').last();
+  await drawn.getByLabel('שם החדר').fill('אמבטיה');
+  await drawn.getByLabel('סוג החדר').selectOption('מקלחת');
+  await expectDims(page, 'אמבטיה', 1.8, 3);
+
+  // מקלדת: Shift וחץ ימינה מרחיב את המלבן ב-5 ס"מ
+  const kitchenBox = page.getByTestId('plan-box').filter({ hasText: 'מטבח' });
+  const widthBefore = Number(await planRoom(page, 'מטבח').getByLabel('רוחב בתוכנית (מטר)').inputValue());
+  await kitchenBox.focus();
+  await page.keyboard.press('Shift+ArrowRight');
+  await expect.poll(async () => Number(await planRoom(page, 'מטבח').getByLabel('רוחב בתוכנית (מטר)').inputValue())).toBeCloseTo(widthBefore + 0.05, 2);
+  // תיקון מידה בהקלדה
+  await planRoom(page, 'מטבח').getByLabel('רוחב בתוכנית (מטר)').fill('4');
+
+  const results = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  expect(results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical').map((v) => `${v.id} ${v.nodes[0]?.target}`)).toEqual([]);
+
+  await page.getByRole('button', { name: /הוספת \d+ חדרים לבית/ }).click();
+  await expect(page.getByTestId('plan-workspace')).toHaveCount(0);
+  await expect(page.getByTestId('room-card')).toHaveCount(before + 1);
+  const kitchen = page.getByTestId('room-card').filter({ hasText: 'מטבח' });
+  await kitchen.locator('summary').click();
+  await expect(kitchen.getByLabel('רוחב (מטר)', { exact: true })).toHaveValue('4');
+  await expect(kitchen.getByLabel('אורך (מטר)', { exact: true })).toHaveValue('3');
+
+  // קובץ התוכנית נשמר גם במסמכים
+  await open(page, 'documents');
+  await expect(page.getByTestId('document').filter({ has: page.getByRole('button', { name: 'הורדה: floorplan-cad' }) })).toContainText('תוכנית');
+});
+
+test('24. תוכנית מצולמת בלי קנה מידה: כיול לפי מידה ידועה נותן מידות', async ({ page }) => {
+  test.setTimeout(180_000);
+  await open(page, 'rooms');
+  await page.getByTestId('plan-file').setInputFiles(fx('floorplan-cad.jpg'));
+  await expect(page.getByTestId('plan-workspace')).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByTestId('plan-scale')).toContainText('כיילו');
+  await expect(planRoom(page, 'חדר').getByLabel('רוחב בתוכנית (מטר)')).toHaveCount(0);
+
+  // רוחב החדר הראשון ידוע: 320 ס"מ. לוחצים על שני הקירות שלו
+  await page.getByRole('button', { name: 'כיול לפי מידה ידועה' }).click();
+  for (const mm of [90, 122]) {
+    const p = await planPoint(page, mm, 106);
+    await page.mouse.click(p.x, p.y);
+  }
+  await page.getByLabel('המרחק בין הנקודות').fill('320');
+  await page.getByRole('button', { name: 'אישור הכיול' }).click();
+  await expect(page.getByTestId('plan-scale')).toContainText('הכיול שלכם');
+  await expectDims(page, 'חדר', 3.2, 3.2);
+  await expectDims(page, 'ממ"ד', 3.75, 3);
+
+  // הסרת חדר וסגירה בלי להוסיף
+  const count = await page.getByTestId('plan-room').count();
+  await planRoom(page, 'ממ"ד').getByRole('button', { name: /הסרה/ }).click();
+  await expect(page.getByTestId('plan-room')).toHaveCount(count - 1);
+  await page.getByRole('button', { name: 'סגירת התוכנית' }).click();
+  await expect(page.getByTestId('plan-workspace')).toHaveCount(0);
+  await expect(page.getByTestId('room-card')).toHaveCount(0);
+});
