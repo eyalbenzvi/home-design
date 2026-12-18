@@ -3,6 +3,7 @@
  * מערכת הצירים של חדר: x מזרחה (0 עד w), z דרומה (0 עד l), y למעלה. כל המידות במטרים.
  * קירות: n בקו z=0, s בקו z=l, w בקו x=0, e בקו x=w. מיקום לאורך קיר נמדד מהקצה שבו הציר מתחיל.
  */
+import { bounds, convexOverlap, insideRoom, rectCorners, type Pt } from './geom2d';
 import type { Room } from './schema';
 
 export type WallId = 'n' | 'e' | 's' | 'w';
@@ -34,7 +35,10 @@ export function roomBox(room: Pick<Room, 'width' | 'length' | 'height' | 'polygo
 
 export const wallLength = (box: RoomBox, wall: WallId) => (wall === 'n' || wall === 's' ? box.w : box.l);
 
-export interface PlacedOpening { id: string; kind: 'door' | 'window'; wall: WallId; start: number; width: number; sill: number; height: number; auto: boolean }
+export interface PlacedOpening {
+  id: string; kind: 'door' | 'window'; wall: WallId; start: number; width: number; sill: number; height: number; auto: boolean;
+  hinge: 'start' | 'end'; swing: 'in' | 'out';
+}
 
 /**
  * מציב פתחים על הקירות. פתח שהדייר שייך לקיר נשאר עליו; האחרים מחולקים אוטומטית:
@@ -42,12 +46,13 @@ export interface PlacedOpening { id: string; kind: 'door' | 'window'; wall: Wall
  * על כל קיר הפתחים מפוזרים במרווחים שווים.
  */
 export function layoutOpenings(room: Pick<Room, 'openings'>, box: RoomBox): PlacedOpening[] {
-  const perWall: Record<WallId, { id: string; kind: 'door' | 'window'; width: number; height: number; auto: boolean }[]> = { n: [], e: [], s: [], w: [] };
+  type Slot = { id: string; kind: 'door' | 'window'; width: number; height: number; auto: boolean; offset: number | null; hinge: 'start' | 'end'; swing: 'in' | 'out' };
+  const perWall: Record<WallId, Slot[]> = { n: [], e: [], s: [], w: [] };
   const free = (wall: WallId) => wallLength(box, wall) - perWall[wall].reduce((s, o) => s + o.width, 0) - MARGIN * (perWall[wall].length + 2);
   const usable = room.openings.filter((o) => o.width > 0.05 && o.height > 0.05);
   const put = (o: (typeof usable)[number], wall: WallId, auto: boolean) => {
     const width = Math.min(o.width, Math.max(0.3, wallLength(box, wall) - 2 * MARGIN));
-    perWall[wall].push({ id: o.id, kind: o.kind, width, height: o.height, auto });
+    perWall[wall].push({ id: o.id, kind: o.kind, width, height: o.height, auto, offset: auto ? null : o.offset, hinge: o.hinge, swing: o.swing });
   };
   for (const o of usable) if (o.wall) put(o, o.wall, false);
   for (const o of usable) {
@@ -58,21 +63,27 @@ export function layoutOpenings(room: Pick<Room, 'openings'>, box: RoomBox): Plac
   }
   const out: PlacedOpening[] = [];
   for (const wall of WALL_IDS) {
-    const list = perWall[wall];
-    if (!list.length) continue;
+    const all = perWall[wall];
+    if (!all.length) continue;
     const len = wallLength(box, wall);
+    const emit = (o: Slot, start: number, width: number) => {
+      const isDoor = o.kind === 'door';
+      const height = Math.min(o.height, box.h - (isDoor ? 0.05 : 0.25));
+      const sill = isDoor ? 0 : Math.max(0.1, Math.min(DEFAULT_SILL, box.h - 0.15 - height));
+      out.push({ id: o.id, kind: o.kind, wall, start: round(start), width: round(width), sill: round(sill), height: round(Math.max(0.2, height)), auto: o.auto, hinge: o.hinge, swing: o.swing });
+    };
+    // פתחים שהדייר מיקם נשארים במקומם; האחרים מפוזרים במרווחים שווים
+    for (const o of all.filter((x) => x.offset !== null)) emit(o, Math.min(Math.max(0, o.offset!), Math.max(0, len - o.width)), o.width);
+    const list = all.filter((x) => x.offset === null);
+    if (!list.length) continue;
     const total = list.reduce((s, o) => s + o.width, 0);
     const maxTotal = len - MARGIN * (list.length + 1);
     const shrink = total > maxTotal ? Math.max(0.05, maxTotal) / total : 1;
     const gap = (len - total * shrink) / (list.length + 1);
     let t = gap;
     for (const o of list) {
-      const width = o.width * shrink;
-      const isDoor = o.kind === 'door';
-      const height = Math.min(o.height, box.h - (isDoor ? 0.05 : 0.25));
-      const sill = isDoor ? 0 : Math.max(0.1, Math.min(DEFAULT_SILL, box.h - 0.15 - height));
-      out.push({ id: o.id, kind: o.kind, wall, start: round(t), width: round(width), sill: round(sill), height: round(Math.max(0.2, height)), auto: o.auto });
-      t += width + gap;
+      emit(o, t, o.width * shrink);
+      t += o.width * shrink + gap;
     }
   }
   return out;
@@ -128,6 +139,16 @@ export function furnitureKind(name: string): FurnitureKind {
 }
 
 /** גובה אופייני לכל סוג רהיט, במטרים. */
+export const FURNITURE_KINDS: readonly FurnitureKind[] = ['sofa', 'armchair', 'bed', 'table', 'coffee', 'desk', 'chair', 'wardrobe', 'cabinet', 'fridge', 'tv', 'rug', 'plant', 'shelf', 'appliance', 'box'];
+export const KIND_LABELS: Record<FurnitureKind, string> = {
+  sofa: 'ספה', armchair: 'כורסה', bed: 'מיטה', table: 'שולחן אוכל', coffee: 'שולחן נמוך', desk: 'שולחן עבודה', chair: 'כיסא', wardrobe: 'ארון גבוה',
+  cabinet: 'שידה או ארונית', fridge: 'מקרר', tv: 'מזנון עם טלוויזיה', rug: 'שטיח', plant: 'עציץ', shelf: 'כוננית', appliance: 'מכשיר חשמלי', box: 'אחר',
+};
+/** סוג הרהיט: מה שהדייר בחר, ואם לא בחר, לפי השם. */
+export function itemKind(item: { name: string; kind?: string | null }): FurnitureKind {
+  return item.kind && (FURNITURE_KINDS as readonly string[]).includes(item.kind) ? (item.kind as FurnitureKind) : furnitureKind(item.name);
+}
+
 export const FURNITURE_HEIGHT: Record<FurnitureKind, number> = {
   sofa: 0.85, armchair: 0.85, bed: 0.55, table: 0.75, coffee: 0.42, desk: 0.75, chair: 0.9, wardrobe: 2.3, cabinet: 0.85,
   fridge: 1.8, tv: 1.25, rug: 0.015, plant: 1.2, shelf: 1.9, appliance: 0.85, box: 0.8,
@@ -141,6 +162,8 @@ export interface PlacedItem {
   w: number; d: number; h: number;
   /** סיבוב סביב הציר האנכי ברדיאנים. 0: הגב לקיר n והחזית דרומה */ rot: number;
   /** false כשלא נמצא מקום פנוי והרהיט הוצב בכל זאת */ fits: boolean;
+  /** הדייר מיקם את הרהיט בעצמו */ manual: boolean;
+  color: string | null;
 }
 
 interface Span { t0: number; t1: number; top: number }
@@ -172,12 +195,31 @@ export function placeFurniture(room: Pick<Room, 'items'>, box: RoomBox, openings
   for (const o of openings) blocked[o.wall].push({ t0: o.start - 0.1, t1: o.start + o.width + 0.1, top: o.kind === 'door' ? -1 : o.sill - 0.05 });
   const placed: PlacedItem[] = [];
   const items = room.items.filter((i) => i.width > 0.05 && i.depth > 0.05);
-  const sized = items.map((i) => {
-    const kind = furnitureKind(i.name);
+  const allSized = items.map((i) => {
+    const kind = itemKind(i);
+    const height = Math.min(i.height && i.height > 0.01 ? i.height : FURNITURE_HEIGHT[kind], box.h - 0.1);
+    if (i.x !== null && i.y !== null) {
+      return { id: i.id, name: i.name, kind, w: i.width, d: i.depth, h: height, manual: true as boolean, color: i.color, cx: i.x, cz: i.y, rot: (i.rot * Math.PI) / 180 };
+    }
     // ברהיטים שנשענים על קיר לכל אורכם, הצלע הארוכה היא זו שלאורך הקיר, בלי קשר לסדר שבו הוזנו המידות
     const flip = LONG_SIDE_ON_WALL.includes(kind) && i.depth > i.width;
-    return { id: i.id, name: i.name, kind, w: flip ? i.depth : i.width, d: flip ? i.width : i.depth, h: Math.min(FURNITURE_HEIGHT[kind], box.h - 0.1) };
+    return { id: i.id, name: i.name, kind, w: flip ? i.depth : i.width, d: flip ? i.width : i.depth, h: height, manual: false as boolean, color: i.color, cx: 0, cz: 0, rot: 0 };
   });
+  const fixed = allSized.filter((s) => s.manual);
+  if (fixed.length) {
+    // חלק מהרהיטים כבר מוקמו ביד: הם נשארים במקומם, ולכל רהיט חדש מחפשים מקום פנוי
+    const taken: Pt[][] = [...fixed.map((f) => rectCorners(f)), ...openings.filter((o) => o.kind === 'door' && o.swing === 'in').map((o) => doorSwing(box, o))];
+    const result: PlacedItem[] = fixed.map((f) => ({ ...f, fits: true }));
+    for (const it of allSized.filter((s) => !s.manual)) {
+      const spot = it.kind === 'rug' ? { cx: box.w / 2, cz: box.l / 2, rot: 0 } : findFreeSpot(box, it.w, it.d, taken);
+      const p: PlacedItem = { ...it, ...(spot ?? { cx: round(box.w / 2), cz: round(box.l / 2), rot: 0 }), fits: spot !== null };
+      if (it.kind !== 'rug') taken.push(rectCorners(p));
+      result.push(p);
+    }
+    const index = new Map(items.map((it, i) => [it.id, i]));
+    return result.sort((a, b) => (index.get(a.id) ?? 0) - (index.get(b.id) ?? 0));
+  }
+  const sized = allSized.map((s) => ({ id: s.id, name: s.name, kind: s.kind, w: s.w, d: s.d, h: s.h, manual: false, color: s.color }));
 
   const againstWall = (it: (typeof sized)[number], wall: WallId, t: number): PlacedItem => {
     const half = it.d / 2;
@@ -261,6 +303,58 @@ export function placeFurniture(room: Pick<Room, 'items'>, box: RoomBox, openings
   // מחזירים בסדר שבו הדייר הזין
   const order = new Map(items.map((it, i) => [it.id, i]));
   return placed.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+}
+
+/** נקודה בחדר לפי מיקום לאורך קיר ומרחק מהקיר פנימה. */
+export function wallPoint(box: RoomBox, wall: WallId, t: number, inward: number): Pt {
+  return wall === 'n' ? { x: t, z: inward } : wall === 's' ? { x: t, z: box.l - inward } : wall === 'w' ? { x: inward, z: t } : { x: box.w - inward, z: t };
+}
+
+/** השטח שכנף הדלת עוברת בו כשהיא נפתחת פנימה: רבע עיגול סביב הציר. */
+export function doorSwing(box: RoomBox, door: Pick<PlacedOpening, 'wall' | 'start' | 'width' | 'hinge'>): Pt[] {
+  const hingeT = door.hinge === 'start' ? door.start : door.start + door.width;
+  const dir = door.hinge === 'start' ? 1 : -1;
+  const pts: Pt[] = [wallPoint(box, door.wall, hingeT, 0)];
+  const steps = 6;
+  for (let i = 0; i <= steps; i++) {
+    const a = (i / steps) * (Math.PI / 2);
+    pts.push(wallPoint(box, door.wall, hingeT + dir * door.width * Math.cos(a), door.width * Math.sin(a)));
+  }
+  return pts;
+}
+
+/**
+ * מחפש מקום פנוי לרהיט: קודם צמוד לקירות, ואחר כך בתוך החדר.
+ * taken: מצולעים תפוסים (רהיטים אחרים ושטחי פתיחה של דלתות).
+ */
+export function findFreeSpot(box: RoomBox, w: number, d: number, taken: readonly Pt[][]): { cx: number; cz: number; rot: number } | null {
+  const ok = (cx: number, cz: number, rot: number) => {
+    const poly = rectCorners({ cx, cz, w, d, rot });
+    return insideRoom(poly, box.w, box.l) && !taken.some((t) => convexOverlap(poly, t));
+  };
+  const step = 0.1;
+  for (const wall of WALL_IDS) {
+    const len = wallLength(box, wall);
+    for (let t = w / 2 + 0.03; t <= len - w / 2 - 0.02; t += step) {
+      const p = wallPoint(box, wall, t, d / 2);
+      if (ok(p.x, p.z, ROT[wall])) return { cx: round(p.x), cz: round(p.z), rot: ROT[wall] };
+    }
+  }
+  for (let z = d / 2 + 0.1; z <= box.l - d / 2; z += 0.2) {
+    for (let x = w / 2 + 0.1; x <= box.w - w / 2; x += 0.2) if (ok(x, z, 0)) return { cx: round(x), cz: round(z), rot: 0 };
+  }
+  return null;
+}
+
+/**
+ * כיוון רהיט שסומן כמלבן ישר (בתוכנית או בציור): הגב אל הקיר הקרוב, והצלע שלאורך הקיר היא הרוחב.
+ * מחזיר סיבוב במעלות.
+ */
+export function orientFromBox(box: RoomBox, cx: number, cz: number, spanX: number, spanZ: number): { width: number; depth: number; rot: number } {
+  const dist: [WallId, number][] = [['n', cz - spanZ / 2], ['s', box.l - cz - spanZ / 2], ['w', cx - spanX / 2], ['e', box.w - cx - spanX / 2]];
+  const wall = dist.sort((a, b) => a[1] - b[1])[0][0];
+  const alongX = wall === 'n' || wall === 's';
+  return { width: alongX ? spanX : spanZ, depth: alongX ? spanZ : spanX, rot: Math.round((ROT[wall] * 180) / Math.PI) };
 }
 
 export interface HouseSlot { roomId: string; x: number; z: number; /** המיקום הגיע מהתוכנית ולא מסידור אוטומטי */ fromPlan: boolean }
@@ -372,3 +466,42 @@ export function describeRoom(name: string, box: RoomBox, openings: readonly Plac
   parts.push(items.length ? `רהיטים: ${items.map((i) => i.name).join(', ')}` : 'בלי רהיטים');
   return `${parts.join('. ')}.`;
 }
+
+/**
+ * מיקום רהיט אחרי גרירה: נשאר בתוך החדר, נצמד לקיר כשהוא קרוב אליו, ואחרת מתעגל ל-5 ס"מ.
+ * עם snap קטן מסנטימטר (הזזה במקלדת) אין הצמדה ואין עיגול, כדי שכל צעד יהיה בדיוק בגודל שביקשו.
+ */
+export function snapItem(box: RoomBox, item: { w: number; d: number; rot: number }, cx: number, cz: number, snap = 0.12): { cx: number; cz: number } {
+  const b = bounds(rectCorners({ ...item, cx: 0, cz: 0 }));
+  const hw = (b.x1 - b.x0) / 2;
+  const hd = (b.z1 - b.z0) / 2;
+  const axis = (v: number, half: number, size: number) => {
+    if (2 * half > size) return size / 2;
+    const c = Math.min(Math.max(v, half), size - half);
+    if (c - half < snap) return half;
+    if (size - (c + half) < snap) return size - half;
+    return snap < 0.01 ? c : Math.round(c / 0.05) * 0.05;
+  };
+  return { cx: round(axis(cx, hw, box.w)), cz: round(axis(cz, hd, box.l)) };
+}
+
+/** הקיר הקרוב לנקודה, והמיקום לאורכו של פתח ברוחב נתון שמרכזו בנקודה. */
+export function snapOpening(box: RoomBox, x: number, z: number, width: number): { wall: WallId; start: number } {
+  const dist: [WallId, number][] = [['n', Math.abs(z)], ['s', Math.abs(box.l - z)], ['w', Math.abs(x)], ['e', Math.abs(box.w - x)]];
+  const wall = dist.sort((a, b) => a[1] - b[1])[0][0];
+  const len = wallLength(box, wall);
+  const t = (wall === 'n' || wall === 's' ? x : z) - width / 2;
+  return { wall, start: round(Math.min(Math.max(0, Math.round(t / 0.05) * 0.05), Math.max(0, len - width))) };
+}
+
+export const FURNITURE_COLORS = [
+  { id: '#f1f0ec', label: 'לבן' },
+  { id: '#c49a6c', label: 'עץ בהיר' },
+  { id: '#7a5236', label: 'עץ כהה' },
+  { id: '#7f8c8d', label: 'אפור' },
+  { id: '#3a3d42', label: 'שחור פחם' },
+  { id: '#6f8fa3', label: 'כחול' },
+  { id: '#7a9a78', label: 'ירוק' },
+  { id: '#b4703f', label: 'חום קוניאק' },
+  { id: '#c9b79c', label: 'בז' },
+] as const;

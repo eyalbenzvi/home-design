@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
-import { addRoom, fx, open, uploadQuote, waitForAutosave } from './helpers';
+import { sizeReport, addRoom, fx, open, uploadQuote, waitForAutosave } from './helpers';
 
 const ROUTES = ['', 'profile', 'rooms', 'view3d', 'measure', 'decisions', 'shopping', 'quotes', 'timeline', 'documents', 'settings'];
 
@@ -197,29 +197,7 @@ test('21. מסכים צרים 360 ו-430: אין גלילה אופקית, טקס
     await page.setViewportSize({ width, height: 800 });
     for (const route of [...ROUTES, 'menu']) {
       await open(page, route);
-      const report = await page.evaluate(() => {
-        const visible = (el: Element) => {
-          const r = el.getBoundingClientRect();
-          const s = getComputedStyle(el);
-          return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
-        };
-        const small: string[] = [];
-        for (const el of document.querySelectorAll('button, a.btn, nav a, input:not([type=hidden]):not([type=file]):not([type=checkbox]):not([type=radio]), select, summary')) {
-          if (!visible(el)) continue;
-          const r = el.getBoundingClientRect();
-          if (r.height < 43.5) small.push(`${el.tagName} "${(el.textContent || (el as HTMLInputElement).name || '').trim().slice(0, 20)}" ${Math.round(r.height)}`);
-        }
-        const tiny: string[] = [];
-        const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
-        while (walker.nextNode()) {
-          const node = walker.currentNode;
-          const parent = node.parentElement;
-          if (!node.textContent?.trim() || !parent || !visible(parent)) continue;
-          const size = parseFloat(getComputedStyle(parent).fontSize);
-          if (size < 17) tiny.push(`"${node.textContent.trim().slice(0, 20)}" ${size}`);
-        }
-        return { overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, small, tiny };
-      });
+      const report = await sizeReport(page);
       expect(report.overflow, `גלילה אופקית ב-#/${route} ברוחב ${width}`).toBeLessThanOrEqual(0);
       expect(report.small, `כפתורים נמוכים ב-#/${route} ברוחב ${width}`).toEqual([]);
       expect(report.tiny, `טקסט קטן ב-#/${route} ברוחב ${width}`).toEqual([]);

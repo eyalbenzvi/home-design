@@ -3,10 +3,12 @@ import {
   defaultFloor, describeRoom, FLOOR_KINDS, FLOOR_LABELS, houseLayout, layoutOpenings, neighbourGap, placeFurniture, planWall, roomBox, WALL_COLORS, WALL_IDS, WALL_LABELS,
   wallHex, type FloorKind, type WallId,
 } from '../lib/scene3d';
+import { checkLayout, type Issue } from '../lib/layoutCheck';
 import type { Project, Room } from '../lib/schema';
 import { update, useProject } from '../store/store';
 import { Viewer, webglAvailable, type DayTime, type Nudge, type RoomSpec, type ViewMode } from '../three/viewer';
 import { download, Empty, go, notify, Page, SelectField } from '../ui/ui';
+import { IssueList, issueSummary, RoomDesigner, type RoomDetail } from './RoomDesigner';
 
 const ALL = 'all';
 const DAY_OPTIONS: { value: DayTime; label: string }[] = [
@@ -16,7 +18,15 @@ const DAY_OPTIONS: { value: DayTime; label: string }[] = [
   { value: 'night', label: 'לילה, עם תאורה' },
 ];
 
-interface Built { specs: RoomSpec[]; text: string[]; warnings: string[] }
+interface Built { specs: RoomSpec[]; text: string[]; warnings: string[]; details: RoomDetail[] }
+
+/** האזורים הבעייתיים, לציור על הרצפה בתלת ממד. */
+function zonesOf(issues: Issue[]): RoomSpec['zones'] {
+  return issues.filter((i) => i.level !== 'info').flatMap((i) => i.zones.map((z) => ({
+    level: i.level as 'error' | 'warning',
+    points: z.shape === 'poly' ? z.points.map((p): [number, number] => [p.x, p.z]) : Array.from({ length: 20 }, (_, k): [number, number] => [z.x + z.r * Math.cos((k / 20) * 2 * Math.PI), z.z + z.r * Math.sin((k / 20) * 2 * Math.PI)]),
+  })));
+}
 
 function buildSpecs(project: Project, selected: string): Built {
   const defaultHeight = project.profile.ceilingHeight || project.settings.constants.ceilingHeight;
@@ -26,6 +36,7 @@ function buildSpecs(project: Project, selected: string): Built {
   const slots = whole ? houseLayout(rooms.map((r, i) => ({ id: r.id, w: boxes[i].w, l: boxes[i].l, plan: r.plan }))) : rooms.map((r) => ({ roomId: r.id, x: 0, z: 0, fromPlan: false }));
   const text: string[] = [];
   const warnings: string[] = [];
+  const details: RoomDetail[] = [];
   const specs = rooms.map((room, i): RoomSpec => {
     // בתצוגת כל הבית עובי הקיר נקבע לפי המרווח לחדרים השכנים, כדי שקירות לא יחדרו זה לזה
     const rects = slots.map((s, j) => ({ x: s.x, z: s.z, w: boxes[j].w, l: boxes[j].l }));
@@ -33,16 +44,19 @@ function buildSpecs(project: Project, selected: string): Built {
     const box = inset ? { ...boxes[i], w: Math.max(0.5, boxes[i].w - 2 * inset), l: Math.max(0.5, boxes[i].l - 2 * inset) } : boxes[i];
     const openings = layoutOpenings(room, box);
     const items = placeFurniture(room, box, openings);
+    const issues = checkLayout(box, openings, items, { accessible: project.settings.accessible });
+    details.push({ room, box, openings, items, issues });
     text.push(describeRoom(room.name, boxes[i], openings, items));
     if (box.reason === 'missing') warnings.push(`${room.name}: חסרות מידות, ולכן החדר מוצג בגודל משוער. הזינו רוחב ואורך במסך החדרים.`);
     if (box.reason === 'polygon') warnings.push(`${room.name}: החדר אינו מלבן. ההדמיה מציגה את המלבן שמקיף אותו.`);
     for (const it of items) if (!it.fits) warnings.push(`${room.name}: לא נמצא מקום פנוי ליד קיר בשביל "${it.name}". הוא מוצג במרכז החדר.`);
+    const zones = zonesOf(issues);
     return {
       id: room.id, name: room.name, x: slots[i].x + inset, z: slots[i].z + inset, box, openings, items,
-      floor: room.finish.floor ?? defaultFloor(room.type), wallColor: wallHex(room.finish.wall), wallT,
+      floor: room.finish.floor ?? defaultFloor(room.type), wallColor: wallHex(room.finish.wall), wallT, zones,
     };
   });
-  return { specs, text, warnings };
+  return { specs, text, warnings, details };
 }
 
 const patchRoom = (id: string, change: (room: Room) => Room) => update((p) => ({ ...p, rooms: p.rooms.map((r) => (r.id === id ? change(r) : r)) }));
@@ -77,7 +91,7 @@ function Finishes({ room }: { room: Room }) {
                   key={o.id}
                   label={label}
                   value={o.wall ?? 'auto'}
-                  onChange={(v) => patchRoom(room.id, (r) => ({ ...r, openings: r.openings.map((x) => (x.id === o.id ? { ...x, wall: v === 'auto' ? null : (v as WallId) } : x)) }))}
+                  onChange={(v) => patchRoom(room.id, (r) => ({ ...r, openings: r.openings.map((x) => (x.id === o.id ? { ...x, wall: v === 'auto' ? null : (v as WallId), offset: null } : x)) }))}
                   options={[{ value: 'auto', label: 'בחירה אוטומטית' }, ...WALL_IDS.map((w) => ({ value: w, label: WALL_LABELS[w] }))]}
                 />
               );
@@ -86,7 +100,7 @@ function Finishes({ room }: { room: Room }) {
         </>
       )}
       <p className="muted" style={{ marginTop: 12 }}>
-        מידות, פתחים ורהיטים מעדכנים ב<a href="#/rooms">מסך החדרים</a>. הרהיטים מוצבים אוטומטית ליד קיר פנוי.
+        מידות החדר ומספר הפתחים מעדכנים ב<a href="#/rooms">מסך החדרים</a>. את מיקום הפתחים והרהיטים משנים בגרירה בתוכנית שלמעלה.
       </p>
     </div>
   );
@@ -193,7 +207,7 @@ export function View3D({ sub }: { sub: string[] }) {
   const inside = activeMode === 'inside';
 
   return (
-    <Page title="הדמיה תלת ממדית" intro="כך ייראו החדרים לפי המידות, הפתחים והרהיטים שהזנתם. גררו כדי להסתובב, או השתמשו בכפתורים שמתחת לתמונה.">
+    <Page title="הדמיה תלת ממדית" intro="כך ייראו החדרים לפי המידות, הפתחים והרהיטים שהזנתם. בחרו חדר כדי לסדר בו רהיטים, להוסיף מוצרים ולבדוק שהכול נפתח ושיש מעבר.">
       <div className="card">
         <div className="grid wide">
           <SelectField
@@ -230,6 +244,19 @@ export function View3D({ sub }: { sub: string[] }) {
       )}
 
       {built.warnings.map((w) => <p key={w} className="alert info">{w}</p>)}
+      {room && built.details[0] && <RoomDesigner key={room.id} detail={built.details[0]} />}
+      {!room && (
+        <div className="card" data-testid="house-check">
+          <h2>בדיקת הסידור בכל הבית</h2>
+          {built.details.map((d) => (
+            <div key={d.room.id} className="sub">
+              <h3>{d.room.name}</h3>
+              <p>{issueSummary(d.issues)} <a href={`#/view3d/${d.room.id}`}>לסידור החדר</a></p>
+              <IssueList issues={d.issues.filter((i) => i.level !== 'info')} />
+            </div>
+          ))}
+        </div>
+      )}
       {room && <Finishes room={room} />}
 
       <div className="card" data-testid="view3d-summary">
@@ -238,7 +265,7 @@ export function View3D({ sub }: { sub: string[] }) {
           {built.text.map((t) => <li key={t}>{t}</li>)}
         </ul>
         <p className="muted">
-          ההדמיה מחושבת במכשיר שלכם מהנתונים שהזנתם. היא נותנת תחושה של גודל, אור וצבע, ואינה תחליף להדמיה של מעצב: מיקום הפתחים והרהיטים מוצע אוטומטית, והגוונים על המסך שונים מעט מהצבע האמיתי.
+          ההדמיה מחושבת במכשיר שלכם מהנתונים שהזנתם. היא נותנת תחושה של גודל, אור וצבע, ואינה תחליף להדמיה של מעצב: עד שתזיזו אותם, מיקום הפתחים והרהיטים מוצע אוטומטית, והגוונים על המסך שונים מעט מהצבע האמיתי.
         </p>
       </div>
     </Page>

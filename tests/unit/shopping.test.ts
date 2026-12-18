@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { createEmptyProject, type Project, type Room } from '../../src/lib/schema';
+import { createEmptyProject, type Project, type Room, OPENING_EXTRA } from '../../src/lib/schema';
 import { computeAutoItems, groupShopping, shoppingToText, syncAutoItems } from '../../src/lib/shopping';
 import { addTemplateTasks, TASK_TEMPLATE } from '../../src/lib/taskTemplate';
 
@@ -21,7 +21,7 @@ describe('פריטים אוטומטיים', () => {
   });
   it('פתחים מקטינים את כמות הצבע, וחלון מוסיף מוט ובד', () => {
     const items = computeAutoItems(withRooms([room({
-      openings: [{ id: 'd', kind: 'door', width: 0.8, height: 2.05, wall: null }, { id: 'w', kind: 'window', width: 2, height: 1.5, wall: null }],
+      openings: [{ id: 'd', kind: 'door', width: 0.8, height: 2.05, wall: null, ...OPENING_EXTRA }, { id: 'w', kind: 'window', width: 2, height: 1.5, wall: null, ...OPENING_EXTRA }],
       needs: { paint: true, flooring: false, curtains: true },
     })]));
     // קירות: 18 × 2.6 − (1.64 + 3) = 42.16 → 42.16 × 2 / 10 × 1.1 = 9.28 → 10
@@ -34,7 +34,7 @@ describe('פריטים אוטומטיים', () => {
     expect(computeAutoItems(withRooms([room({ width: null })]))).toEqual([]);
   });
   it('מה שלא מסומן כנדרש לא נכנס', () => {
-    expect(computeAutoItems(withRooms([room({ needs: { paint: false, flooring: false, curtains: false }, openings: [{ id: 'w', kind: 'window', width: 1, height: 1, wall: null }] })]))).toEqual([]);
+    expect(computeAutoItems(withRooms([room({ needs: { paint: false, flooring: false, curtains: false }, openings: [{ id: 'w', kind: 'window', width: 1, height: 1, wall: null, ...OPENING_EXTRA }] })]))).toEqual([]);
   });
   it('קבועי החישוב מההגדרות משפיעים', () => {
     const project = withRooms([room({ needs: { paint: true, flooring: false, curtains: false } })]);

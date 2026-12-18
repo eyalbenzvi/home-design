@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { evaluateRules, matchesKeyword, parseRulesFile, type Rule } from '../../src/lib/rules';
-import { createEmptyProject, type Project, type Quote } from '../../src/lib/schema';
+import { createEmptyProject, type Project, type Quote, ITEM_EXTRA, OPENING_EXTRA } from '../../src/lib/schema';
 
 const rules = parseRulesFile(JSON.parse(readFileSync(new URL('../../public/rules.json', import.meta.url), 'utf8')));
 const TODAY = '2026-12-18';
@@ -85,18 +85,18 @@ describe('הפניה לאיש מקצוע', () => {
 describe('פריט לא ייכנס', () => {
   const room = {
     id: 'r1', name: 'חדר שינה', type: 'חדר שינה', width: 3, length: 3.5, polygon: [], height: null, status: 'empty' as const,
-    openings: [{ id: 'o1', kind: 'door' as const, width: 0.8, height: 2.05, wall: null }], needs: { paint: false, flooring: false, curtains: false }, notes: '', finish: { floor: null, wall: null }, plan: null
+    openings: [{ id: 'o1', kind: 'door' as const, width: 0.8, height: 2.05, wall: null, ...OPENING_EXTRA }], needs: { paint: false, flooring: false, curtains: false }, notes: '', finish: { floor: null, wall: null }, plan: null
   };
   it('פריט רחב מהפתח', () => {
-    const alerts = evaluateRules(project({ rooms: [{ ...room, items: [{ id: 'i1', name: 'ארון', width: 0.9, depth: 0.6 }] }] }), rules, TODAY);
+    const alerts = evaluateRules(project({ rooms: [{ ...room, items: [{ id: 'i1', name: 'ארון', width: 0.9, depth: 0.6, ...ITEM_EXTRA }] }] }), rules, TODAY);
     expect(alerts.map((a) => a.ruleId)).toEqual(['item-fit']);
     expect(alerts[0].message).toContain('הפתח צר מדי');
   });
   it('פריט שנכנס לא מייצר התראה', () => {
-    expect(ids(project({ rooms: [{ ...room, items: [{ id: 'i1', name: 'שידה', width: 0.6, depth: 0.5 }] }] }))).toEqual([]);
+    expect(ids(project({ rooms: [{ ...room, items: [{ id: 'i1', name: 'שידה', width: 0.6, depth: 0.5, ...ITEM_EXTRA }] }] }))).toEqual([]);
   });
   it('הפתח הרחב ביותר בחדר הוא שקובע', () => {
-    const wide = { ...room, openings: [...room.openings, { id: 'o2', kind: 'door' as const, width: 1.2, height: 2.05, wall: null }], items: [{ id: 'i1', name: 'ארון', width: 0.9, depth: 0.6 }] };
+    const wide = { ...room, openings: [...room.openings, { id: 'o2', kind: 'door' as const, width: 1.2, height: 2.05, wall: null, ...OPENING_EXTRA }], items: [{ id: 'i1', name: 'ארון', width: 0.9, depth: 0.6, ...ITEM_EXTRA }] };
     expect(ids(project({ rooms: [wide] }))).toEqual([]);
   });
 });

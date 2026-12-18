@@ -4,8 +4,9 @@ import { boxMeters, pixelsPerMeter, type Box } from '../parsers/planVision';
 import type { PlanVisual } from '../parsers/planBrowser';
 import { Check, NumField, SelectField, TextField } from '../ui/ui';
 
-export interface PlanRoomChoice { name: string; type: string; width: number | null; length: number | null; /** פינת החדר בגיליון, במטרים */ x: number | null; y: number | null }
-interface PlanBox extends Box { id: string; name: string; type: string; use: boolean; sure: boolean }
+export interface PlanRoomChoice { name: string; type: string; width: number | null; length: number | null; /** פינת החדר בגיליון, במטרים */ x: number | null; y: number | null; /** רהיטים שסומנו בתוך החדר, במטרים ביחס לפינת החדר */ items?: PlanItemChoice[] }
+export interface PlanItemChoice { name: string; cx: number; cz: number; spanX: number; spanZ: number }
+interface PlanBox extends Box { id: string; name: string; type: string; use: boolean; sure: boolean; furniture?: boolean }
 type Corner = 'nw' | 'ne' | 'sw' | 'se';
 type Drag = { id: string; kind: 'move' | Corner | 'new'; startX: number; startY: number; orig: Box };
 
@@ -25,7 +26,7 @@ export function PlanWorkspace(props: {
   const [boxes, setBoxes] = useState<PlanBox[]>(() => plan.rooms.map((r) => ({ ...r, id: newId('box'), use: true })));
   const [scale, setScale] = useState<number | null>(plan.scale);
   const [calibrated, setCalibrated] = useState<number | null>(null);
-  const [mode, setMode] = useState<'idle' | 'draw' | 'calibrate'>('idle');
+  const [mode, setMode] = useState<'idle' | 'draw' | 'furniture' | 'calibrate'>('idle');
   const [points, setPoints] = useState<{ x: number; y: number }[]>([]);
   const [knownCm, setKnownCm] = useState<number | null>(null);
   const [zoom, setZoom] = useState(1);
@@ -85,11 +86,12 @@ export function PlanWorkspace(props: {
       setPoints((list) => (list.length >= 2 ? [p] : [...list, p]));
       return;
     }
-    if (mode !== 'draw') return;
+    if (mode !== 'draw' && mode !== 'furniture') return;
     e.preventDefault();
     const id = newId('box');
-    const count = boxes.length + 1;
-    setBoxes((list) => [...list, { id, name: `חדר ${count}`, type: 'אחר', use: true, sure: true, x0: p.x, y0: p.y, x1: p.x, y1: p.y }]);
+    const furniture = mode === 'furniture';
+    const count = boxes.filter((b) => !!b.furniture === furniture).length + 1;
+    setBoxes((list) => [...list, { id, name: furniture ? `רהיט ${count}` : `חדר ${count}`, type: 'אחר', use: true, sure: true, furniture, x0: p.x, y0: p.y, x1: p.x, y1: p.y }]);
     drag.current = { id, kind: 'new', startX: p.x, startY: p.y, orig: { x0: p.x, y0: p.y, x1: p.x, y1: p.y } };
     stage.current!.setPointerCapture(e.pointerId);
     setSelected(id);
@@ -151,10 +153,24 @@ export function PlanWorkspace(props: {
     setPoints([]);
   };
 
-  const chosen = boxes.filter((b) => b.use);
+  const roomBoxes = boxes.filter((b) => !b.furniture);
+  const furnBoxes = boxes.filter((b) => b.furniture);
+  const chosen = roomBoxes.filter((b) => b.use);
+  /** החדר שמרכז הרהיט נמצא בתוכו */
+  const roomOf = (f: PlanBox) => chosen.find((r) => {
+    const cx = (f.x0 + f.x1) / 2;
+    const cy = (f.y0 + f.y1) / 2;
+    return cx >= r.x0 && cx <= r.x1 && cy >= r.y0 && cy <= r.y1;
+  });
+  const itemsOf = (r: PlanBox): PlanItemChoice[] => {
+    if (!ppm) return [];
+    const m = (px: number) => Math.round((px / ppm) * 100) / 100;
+    return furnBoxes.filter((f) => roomOf(f)?.id === r.id).map((f) => ({ name: f.name.trim() || 'רהיט', cx: m((f.x0 + f.x1) / 2 - r.x0), cz: m((f.y0 + f.y1) / 2 - r.y0), spanX: m(f.x1 - f.x0), spanZ: m(f.y1 - f.y0) }));
+  };
   const pct = (v: number, total: number) => `${(v / total) * 100}%`;
   const hint = useMemo(() => {
     if (mode === 'draw') return 'גררו מלבן על התוכנית, מפינה לפינה של החדר.';
+    if (mode === 'furniture') return 'גררו מלבן על רהיט שמצויר בתוכנית, בתוך אחד החדרים שסומנו.';
     if (mode === 'calibrate') return points.length < 2 ? `לחצו על שתי נקודות שהמרחק ביניהן ידוע (למשל שני קצוות של קיר). נבחרו ${points.length} מתוך 2.` : 'הקלידו את המרחק בין שתי הנקודות.';
     return 'אפשר לגרור כל מלבן, ולמשוך את הפינות כדי לתקן. במקלדת: חיצים להזזה, Shift וחיצים לשינוי גודל.';
   }, [mode, points.length]);
@@ -186,6 +202,7 @@ export function PlanWorkspace(props: {
         )}
         <div className="row">
           <button type="button" className={`btn ${mode === 'draw' ? 'btn-primary' : ''}`} aria-pressed={mode === 'draw'} onClick={() => setMode(mode === 'draw' ? 'idle' : 'draw')}>סימון חדר</button>
+          <button type="button" className={`btn ${mode === 'furniture' ? 'btn-primary' : ''}`} aria-pressed={mode === 'furniture'} disabled={!ppm} onClick={() => setMode(mode === 'furniture' ? 'idle' : 'furniture')}>סימון רהיט</button>
           <button
             type="button"
             className={`btn ${mode === 'calibrate' ? 'btn-primary' : ''}`}
@@ -237,9 +254,9 @@ export function PlanWorkspace(props: {
               tabIndex={0}
               dir="rtl"
               aria-label={`${b.name}: ${dimsText(b)}`}
-              className={`plan-box ${b.use ? '' : 'off'} ${b.sure ? '' : 'unsure'} ${selected === b.id ? 'selected' : ''}`}
+              className={`plan-box ${b.furniture ? 'furn' : ''} ${b.use ? '' : 'off'} ${b.sure ? '' : 'unsure'} ${selected === b.id ? 'selected' : ''}`}
               style={{ left: pct(b.x0, imgW), top: pct(b.y0, imgH), width: pct(b.x1 - b.x0, imgW), height: pct(b.y1 - b.y0, imgH) }}
-              data-testid="plan-box"
+              data-testid={b.furniture ? 'plan-furn' : 'plan-box'}
               onPointerDown={(e) => startDrag(e, b.id, 'move')}
               onFocus={() => setSelected(b.id)}
               onKeyDown={(e) => onBoxKey(e, b)}
@@ -255,8 +272,8 @@ export function PlanWorkspace(props: {
       </div>
 
       <h3>החדרים בתוכנית</h3>
-      {boxes.length === 0 && <p>עוד לא סומנו חדרים. לחצו על "סימון חדר" וגררו מלבן על התוכנית.</p>}
-      {boxes.map((b, i) => {
+      {roomBoxes.length === 0 && <p>עוד לא סומנו חדרים. לחצו על "סימון חדר" וגררו מלבן על התוכנית.</p>}
+      {roomBoxes.map((b, i) => {
         const d = dims(b);
         return (
           <div key={b.id} className={`line-card ${selected === b.id ? 'review' : ''}`} role="group" aria-label={`חדר ${i + 1} בתוכנית`} data-testid="plan-room" onFocus={() => setSelected(b.id)}>
@@ -277,13 +294,26 @@ export function PlanWorkspace(props: {
         );
       })}
 
+      {furnBoxes.length > 0 && <h3>רהיטים שסומנו בתוכנית</h3>}
+      {furnBoxes.map((f) => {
+        const d = dims(f);
+        const home = roomOf(f);
+        return (
+          <div key={f.id} className={`line-card ${selected === f.id ? 'review' : ''}`} role="group" aria-label={`רהיט בתוכנית: ${f.name}`} data-testid="plan-furn-row" onFocus={() => setSelected(f.id)}>
+            <TextField label="שם הרהיט" value={f.name} onChange={(v) => patch(f.id, { name: v })} />
+            <p>{d ? `${d.width} על ${d.length} מטר. ` : ''}{home ? `ייכנס לחדר: ${home.name}.` : 'הרהיט לא נמצא בתוך חדר שסומן להוספה, ולכן לא יתווסף. גררו אותו לתוך חדר.'}</p>
+            <button type="button" className="btn btn-danger" aria-label={`הסרה: ${f.name}`} onClick={() => setBoxes((list) => list.filter((x) => x.id !== f.id))}>הסרה</button>
+          </div>
+        );
+      })}
+
       <Check label="לשמור את קובץ התוכנית גם במסמכים" checked={savePlan} onChange={setSavePlan} />
       <div className="row">
         <button
           type="button"
           className="btn btn-primary"
           disabled={chosen.length === 0 || props.busy}
-          onClick={() => props.onConfirm(chosen.map((b) => ({ name: b.name.trim() || 'חדר', type: b.type, width: dims(b)?.width ?? null, length: dims(b)?.length ?? null, x: ppm ? Math.round((b.x0 / ppm) * 20) / 20 : null, y: ppm ? Math.round((b.y0 / ppm) * 20) / 20 : null })), savePlan)}
+          onClick={() => props.onConfirm(chosen.map((b) => ({ name: b.name.trim() || 'חדר', type: b.type, width: dims(b)?.width ?? null, length: dims(b)?.length ?? null, x: ppm ? Math.round((b.x0 / ppm) * 20) / 20 : null, y: ppm ? Math.round((b.y0 / ppm) * 20) / 20 : null, items: itemsOf(b) })), savePlan)}
         >הוספת {chosen.length} חדרים לבית</button>
         <button type="button" className="btn" onClick={props.onClose}>סגירת התוכנית</button>
       </div>

@@ -56,8 +56,8 @@ function legs(group: Group, w: number, d: number, h: number, mat: Material, inse
   }
 }
 
-function sofa(g: Group, w: number, d: number, h: number, single: boolean) {
-  const cloth = fabric(single ? '#b4703f' : '#7f8c8d');
+function sofa(g: Group, w: number, d: number, h: number, single: boolean, color: string | null) {
+  const cloth = fabric(color ?? (single ? '#b4703f' : '#7f8c8d'));
   const seatH = 0.42;
   const arm = Math.min(0.2, w * 0.14);
   const back = Math.min(0.22, d * 0.28);
@@ -76,14 +76,14 @@ function sofa(g: Group, w: number, d: number, h: number, single: boolean) {
   }
 }
 
-function bed(g: Group, w: number, d: number) {
+function bed(g: Group, w: number, d: number, color: string | null) {
   const frame = oak();
   legs(g, w, d, 0.12, frame, 0.07, 0.03);
   box(g, w, 0.16, d, frame, 0, 0.12, 0);
   box(g, w, 0.9, 0.06, frame, 0, 0.12, -d / 2 + 0.03);
   soft(g, w - 0.06, 0.22, d - 0.1, plain('#f3f1ec', 0.9), 0, 0.28, 0.02, 0.07);
   // שמיכה שמכסה את שני השלישים התחתונים
-  soft(g, w - 0.02, 0.07, d * 0.64, fabric('#6f8fa3'), 0, 0.47, d / 2 - d * 0.32 - 0.02, 0.03);
+  soft(g, w - 0.02, 0.07, d * 0.64, fabric(color ?? '#6f8fa3'), 0, 0.47, d / 2 - d * 0.32 - 0.02, 0.03);
   const pillows = w >= 1.3 ? 2 : 1;
   const pw = Math.min(0.7, (w - 0.2) / pillows);
   for (let i = 0; i < pillows; i++) {
@@ -129,8 +129,8 @@ function cupboard(g: Group, w: number, d: number, h: number, mat: Material, opts
   if (opts.top) box(g, w + 0.02, 0.03, d + 0.01, opts.top, 0, h, 0);
 }
 
-function fridge(g: Group, w: number, d: number, h: number) {
-  const body = plain('#c5c9cc', 0.28, 0.85);
+function fridge(g: Group, w: number, d: number, h: number, color: string | null) {
+  const body = color ? plain(color, 0.35, 0.3) : plain('#c5c9cc', 0.28, 0.85);
   soft(g, w, h, d - 0.03, body, 0, 0, -0.015, 0.02);
   const split = h * 0.36;
   box(g, w - 0.01, split - 0.01, 0.03, body, 0, 0.02, d / 2 - 0.015);
@@ -139,9 +139,9 @@ function fridge(g: Group, w: number, d: number, h: number) {
   box(g, 0.02, 0.2, 0.03, dark(), w / 2 - 0.06, split - 0.24, d / 2 + 0.02);
 }
 
-function tv(g: Group, w: number, d: number, h: number) {
+function tv(g: Group, w: number, d: number, h: number, color: string | null) {
   const unitH = 0.45;
-  cupboard(g, w, d, unitH, walnut(), { plinth: 0.06 });
+  cupboard(g, w, d, unitH, color ? plain(color, 0.5) : walnut(), { plinth: 0.06 });
   const screenW = Math.min(w * 0.8, 1.5);
   const screenH = Math.min(screenW * 0.5625, h - unitH - 0.08);
   box(g, 0.3, 0.02, 0.2, dark(), 0, unitH, 0);
@@ -163,8 +163,8 @@ function plant(g: Group, w: number, d: number, h: number) {
   }
 }
 
-function shelf(g: Group, w: number, d: number, h: number) {
-  const mat = oak();
+function shelf(g: Group, w: number, d: number, h: number, color: string | null) {
+  const mat = color ? plain(color, 0.5) : oak();
   for (const s of [-1, 1]) box(g, 0.025, h, d, mat, s * (w / 2 - 0.0125), 0, 0);
   box(g, w, h, 0.012, mat, 0, 0, -d / 2 + 0.006);
   const rows = Math.max(2, Math.round(h / 0.38));
@@ -186,8 +186,8 @@ function shelf(g: Group, w: number, d: number, h: number) {
   }
 }
 
-function appliance(g: Group, w: number, d: number, h: number) {
-  soft(g, w, h, d, plain('#f1f2f2', 0.35, 0.1), 0, 0, 0, 0.02);
+function appliance(g: Group, w: number, d: number, h: number, color: string | null) {
+  soft(g, w, h, d, plain(color ?? '#f1f2f2', 0.35, 0.1), 0, 0, 0, 0.02);
   const r = Math.min(w, h) * 0.28;
   const door = add(g, new Mesh(new CylinderGeometry(r, r, 0.03, 28), dark()), 0, h * 0.45, d / 2 + 0.005);
   door.rotation.x = Math.PI / 2;
@@ -197,32 +197,34 @@ function appliance(g: Group, w: number, d: number, h: number) {
 export function buildFurniture(item: PlacedItem): Group {
   const g = new Group();
   const { w, d, h } = item;
+  const c = item.color;
+  const solid = (fallback: () => Material) => (c ? plain(c, 0.5) : fallback());
   switch (item.kind) {
-    case 'sofa': sofa(g, w, d, h, false); break;
-    case 'armchair': sofa(g, w, d, h, true); break;
-    case 'bed': bed(g, w, d); break;
-    case 'table': table(g, w, d, h, oak()); break;
-    case 'coffee': table(g, w, d, h, walnut()); break;
+    case 'sofa': sofa(g, w, d, h, false, c); break;
+    case 'armchair': sofa(g, w, d, h, true, c); break;
+    case 'bed': bed(g, w, d, c); break;
+    case 'table': table(g, w, d, h, solid(oak)); break;
+    case 'coffee': table(g, w, d, h, solid(walnut)); break;
     case 'desk':
-      table(g, w, d, h, whiteWood());
-      box(g, Math.min(0.4, w * 0.35), 0.4, d - 0.1, whiteWood(), w / 2 - Math.min(0.4, w * 0.35) / 2 - 0.02, h - 0.46, 0);
+      table(g, w, d, h, solid(whiteWood));
+      box(g, Math.min(0.4, w * 0.35), 0.4, d - 0.1, solid(whiteWood), w / 2 - Math.min(0.4, w * 0.35) / 2 - 0.02, h - 0.46, 0);
       break;
     case 'chair': chair(g, w, d, h); break;
-    case 'wardrobe': cupboard(g, w, d, h, whiteWood()); break;
-    case 'cabinet': cupboard(g, w, d, h, whiteWood(), { drawers: true, top: oak() }); break;
-    case 'fridge': fridge(g, w, d, h); break;
-    case 'tv': tv(g, w, d, h); break;
+    case 'wardrobe': cupboard(g, w, d, h, solid(whiteWood)); break;
+    case 'cabinet': cupboard(g, w, d, h, solid(whiteWood), { drawers: true, top: oak() }); break;
+    case 'fridge': fridge(g, w, d, h, c); break;
+    case 'tv': tv(g, w, d, h, c); break;
     case 'rug': {
       const m = soft(g, w, h, d, fabric('#b9a58d'), 0, 0.002, 0, 0.006);
       m.castShadow = false;
-      const inner = soft(g, w - 0.3, h, d - 0.3, fabric('#8c9b93'), 0, 0.004, 0, 0.006);
+      const inner = soft(g, w - 0.3, h, d - 0.3, fabric(c ?? '#8c9b93'), 0, 0.004, 0, 0.006);
       inner.castShadow = false;
       break;
     }
     case 'plant': plant(g, w, d, h); break;
-    case 'shelf': shelf(g, w, d, h); break;
-    case 'appliance': appliance(g, w, d, h); break;
-    default: soft(g, w, h, d, plain('#b7b2a8', 0.7), 0, 0, 0, 0.03);
+    case 'shelf': shelf(g, w, d, h, c); break;
+    case 'appliance': appliance(g, w, d, h, c); break;
+    default: soft(g, w, h, d, plain(c ?? '#b7b2a8', 0.7), 0, 0, 0, 0.03);
   }
   g.position.set(item.cx, 0, item.cz);
   g.rotation.y = item.rot;

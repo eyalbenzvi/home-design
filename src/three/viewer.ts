@@ -21,6 +21,7 @@ export interface RoomSpec {
   /** פינת החלל הפנימי בעולם */ x: number; z: number;
   box: RoomBox; openings: PlacedOpening[]; items: PlacedItem[];
   floor: FloorKind; wallColor: string; /** עובי הקיר שנבנה כלפי חוץ */ wallT: number;
+  /** אזורים בעייתיים בסידור, לסימון על הרצפה */ zones?: { points: [number, number][]; level: 'error' | 'warning' }[];
 }
 export type ViewMode = 'orbit' | 'inside';
 export type DayTime = 'morning' | 'noon' | 'evening' | 'night';
@@ -80,6 +81,10 @@ export class Viewer {
   private sun = new DirectionalLight('#ffffff', 3);
   private hemi = new HemisphereLight('#ffffff', '#efe9df', 0.9);
   private shade: MeshBasicMaterial;
+  private zoneMaterials = {
+    error: new MeshBasicMaterial({ color: '#d93025', transparent: true, opacity: 0.38, depthWrite: false, side: DoubleSide, toneMapped: false }),
+    warning: new MeshBasicMaterial({ color: '#f29900', transparent: true, opacity: 0.34, depthWrite: false, side: DoubleSide, toneMapped: false }),
+  };
   private lamps: { light: PointLight; bulb: MeshStandardMaterial }[] = [];
   private windowLights: RectAreaLight[] = [];
   private walls: WallParts[] = [];
@@ -152,6 +157,7 @@ export class Viewer {
 
   setRooms(rooms: RoomSpec[]): void {
     const signature = rooms.map((r) => `${r.id}:${r.x}:${r.z}:${r.box.w}:${r.box.l}:${r.box.h}`).join('|');
+    // פתח שהוזז יכול לשנות את נקודת העמידה, אבל לא מאפסים בגללו את המצלמה
     const sameShape = signature === this.signature;
     this.signature = signature;
     this.rooms = rooms;
@@ -396,6 +402,18 @@ export class Viewer {
       holder.add(spot);
       group.add(holder);
     }
+    for (const zone of room.zones ?? []) {
+      if (zone.points.length < 3) continue;
+      const shape = new Shape();
+      zone.points.forEach(([x, z], i) => (i === 0 ? shape.moveTo(x, z) : shape.lineTo(x, z)));
+      shape.closePath();
+      const mark = new Mesh(new ShapeGeometry(shape), this.zoneMaterials[zone.level]);
+      // הצורה מצוירת במישור XY ומסובבת כך ש-y שלה הופך ל-z של החדר
+      mark.rotation.x = Math.PI / 2;
+      mark.position.y = 0.03;
+      mark.renderOrder = 4;
+      group.add(mark);
+    }
     for (const item of room.items) group.add(buildFurniture(item));
     return group;
   }
@@ -637,6 +655,8 @@ export class Viewer {
     this.pmrem.dispose();
     this.sun.dispose();
     this.shade.dispose();
+    this.zoneMaterials.error.dispose();
+    this.zoneMaterials.warning.dispose();
     disposeFurnitureMaterials();
     disposeTextures();
     this.renderer.dispose();

@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { fitCheck, formatNum, roomGeometry } from '../lib/calc';
-import { newId, ROOM_STATUS, ROOM_TYPES, UserError, type Opening, type Room } from '../lib/schema';
+import { ITEM_EXTRA, newId, OPENING_EXTRA, ROOM_STATUS, ROOM_TYPES, UserError, type Opening, type Room } from '../lib/schema';
 import { detectFileKind, KIND_MIME } from '../lib/filetype';
 import type { PlanVisual } from '../parsers/planBrowser';
 import type { PlanRoom } from '../parsers/text';
 import { addFile, update, useProject } from '../store/store';
-import { PlanWorkspace } from './PlanWorkspace';
+import { orientFromBox, snapItem } from '../lib/scene3d';
+import { PlanWorkspace, type PlanItemChoice } from './PlanWorkspace';
 import { Check, confirmDialog, Empty, FileButton, notify, NumField, Page, SelectField, TextField } from '../ui/ui';
 
 const patchRoom = (id: string, patch: Partial<Room>) =>
@@ -32,7 +33,7 @@ function textToPolygon(text: string): Room['polygon'] | null {
 function Openings({ room }: { room: Room }) {
   const setOpenings = (openings: Opening[]) => patchRoom(room.id, { openings });
   const add = (kind: Opening['kind']) =>
-    setOpenings([...room.openings, { id: newId('open'), kind, width: kind === 'door' ? 0.8 : 1.2, height: kind === 'door' ? 2.05 : 1.1, wall: null }]);
+    setOpenings([...room.openings, { id: newId('open'), kind, width: kind === 'door' ? 0.8 : 1.2, height: kind === 'door' ? 2.05 : 1.1, wall: null, ...OPENING_EXTRA }]);
   return (
     <div className="sub">
       <h3>פתחים</h3>
@@ -92,7 +93,7 @@ function FitItems({ room }: { room: Room }) {
           className="btn"
           disabled={!name.trim() || !width}
           onClick={() => {
-            patchRoom(room.id, { items: [...room.items, { id: newId('item'), name: name.trim(), width: width ?? 0, depth: depth ?? 0 }] });
+            patchRoom(room.id, { items: [...room.items, { id: newId('item'), name: name.trim(), width: width ?? 0, depth: depth ?? 0, ...ITEM_EXTRA }] });
             setName(''); setWidth(null); setDepth(null);
           }}
         >בדיקת הפריט</button>
@@ -230,14 +231,25 @@ function PlanImport() {
     update((p) => ({ ...p, documents: [...p.documents, { id: newId('doc'), name: source.name.replace(/\.[^.]+$/, ''), type: 'תוכנית', fileId, addedAt: new Date().toISOString(), notes: '' }] }));
   };
 
-  const addRooms = (chosen: { name: string; type: string; width: number | null; length: number | null; area?: number | null; plan?: Room['plan'] }[]) => {
+  const addRooms = (chosen: { name: string; type: string; width: number | null; length: number | null; area?: number | null; plan?: Room['plan']; items?: PlanItemChoice[] }[]) => {
     update((p) => {
       const rooms = [...p.rooms];
       for (const r of chosen) {
         let { width, length } = r;
         // כשיש רק שטח, מציבים ריבוע שקול כדי שהחישובים יעבדו, והדייר יתקן
         if (!width && !length && r.area) width = length = Math.round(Math.sqrt(r.area) * 100) / 100;
-        rooms.push(makeRoom(r.type, rooms, { width, length, name: r.name, plan: r.plan ?? null }));
+        const room = makeRoom(r.type, rooms, { width, length, name: r.name, plan: r.plan ?? null });
+        // רהיטים שסומנו על התוכנית נכנסים במקום שבו צוירו, עם הגב לקיר הקרוב
+        if (width && length) {
+          for (const it of r.items ?? []) {
+            const box = { w: width, l: length, h: 2.6, approx: false, reason: '' as const };
+            const o = orientFromBox(box, it.cx, it.cz, it.spanX, it.spanZ);
+            // סימון שגולש מעט מעבר לקיר מוחזר לתוך החדר
+            const at = snapItem(box, { w: o.width, d: o.depth, rot: (o.rot * Math.PI) / 180 }, it.cx, it.cz, 0.05);
+            room.items.push({ ...ITEM_EXTRA, id: newId('item'), name: it.name, width: o.width, depth: o.depth, rot: o.rot, x: at.cx, y: at.cz });
+          }
+        }
+        rooms.push(room);
       }
       return { ...p, rooms };
     });

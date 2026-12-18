@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { archiveFileName, buildArchive, readArchive } from '../../src/lib/archive';
-import { createEmptyProject, FORMAT_VERSION, parseProject, UserError, type Project } from '../../src/lib/schema';
+import { createEmptyProject, FORMAT_VERSION, parseProject, UserError, type Project, ITEM_EXTRA, OPENING_EXTRA } from '../../src/lib/schema';
 import { addTemplateTasks } from '../../src/lib/taskTemplate';
 
 const fixture = (name: string) => new Uint8Array(readFileSync(new URL(`../fixtures/projects/${name}`, import.meta.url)));
@@ -13,8 +13,8 @@ function fullProject(): { project: Project; files: Map<string, Uint8Array> } {
   project.profile = { homeType: 'בית משופץ', area: 96.5, ceilingHeight: 2.7, renovated: true, renovationWorks: ['צבע', 'ריצוף'], renovationNotes: 'החלפת דלתות', completed: true, moveInDate: '2027-03-01' };
   project.rooms = [{
     id: 'room_1', name: 'סלון', type: 'סלון', width: 4.2, length: 5.1, polygon: [{ x: 0, y: 0 }, { x: 4.2, y: 0 }, { x: 4.2, y: 5.1 }], height: 2.8, status: 'planning',
-    openings: [{ id: 'o1', kind: 'door', width: 0.9, height: 2.05, wall: null }, { id: 'o2', kind: 'window', width: 1.8, height: 1.2, wall: 'e' }],
-    items: [{ id: 'i1', name: 'ספה', width: 0.95, depth: 2.2 }], needs: { paint: true, flooring: true, curtains: false }, notes: 'קיר מזרחי לח',
+    openings: [{ id: 'o1', kind: 'door', width: 0.9, height: 2.05, wall: null, ...OPENING_EXTRA }, { id: 'o2', kind: 'window', width: 1.8, height: 1.2, wall: 'e', ...OPENING_EXTRA }],
+    items: [{ id: 'i1', name: 'ספה', width: 0.95, depth: 2.2, ...ITEM_EXTRA }], needs: { paint: true, flooring: true, curtains: false }, notes: 'קיר מזרחי לח',
     finish: { floor: 'parquet', wall: 'sage' }, plan: { x: 1.5, y: 0, sheet: 'plan.pdf#1' },
   }];
   project.measurements = [{ id: 'm1', label: 'רוחב קיר', meters: 4.213, method: 'camera', reference: 'כרטיס אשראי', roomId: 'room_1', createdAt: '2026-12-02T10:00:00.000Z' }];

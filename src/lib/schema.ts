@@ -49,6 +49,8 @@ export const SettingsSchema = z.object({
   familyNames: z.array(z.string()).default([]),
   vatRate: num.min(0).max(1).default(0.18),
   constants: ConstantsSchema.default(DEFAULT_CONSTANTS),
+  /** בדיקת מעברים לפי כיסא גלגלים או הליכון */
+  accessible: z.boolean().default(false),
 });
 
 export const ProfileSchema = z.object({
@@ -69,10 +71,31 @@ export const OpeningSchema = z.object({
   height: num.min(0),
   /** הקיר שעליו הפתח בהדמיה. null: ההדמיה בוחרת קיר לבד */
   wall: z.enum(['n', 'e', 's', 'w']).nullable().default(null),
+  /** מרחק תחילת הפתח מתחילת הקיר, במטרים. null: מיקום אוטומטי */
+  offset: nnum.default(null),
+  /** דלת: באיזה קצה הציר, ולאן היא נפתחת */
+  hinge: z.enum(['start', 'end']).default('start'),
+  swing: z.enum(['in', 'out']).default('in'),
 });
+export const OPENING_EXTRA = { offset: null, hinge: 'start', swing: 'in' } as const;
 export type Opening = z.infer<typeof OpeningSchema>;
 
-export const RoomItemSchema = z.object({ id, name: z.string(), width: num.min(0), depth: num.min(0) });
+export const RoomItemSchema = z.object({
+  id, name: z.string(), width: num.min(0), depth: num.min(0),
+  /** מרכז הרהיט בחדר, במטרים. null: מיקום אוטומטי */
+  x: nnum.default(null),
+  y: nnum.default(null),
+  /** סיבוב במעלות */
+  rot: num.default(0),
+  /** null: גובה וסוג לפי השם */
+  height: nnum.default(null),
+  kind: z.string().nullable().default(null),
+  color: z.string().nullable().default(null),
+  /** תמונת המוצר, אם הרהיט נוסף מתמונה או מדף מוצר */
+  imageFileId: z.string().nullable().default(null),
+});
+export type RoomItem = z.infer<typeof RoomItemSchema>;
+export const ITEM_EXTRA = { x: null, y: null, rot: 0, height: null, kind: null, color: null, imageFileId: null } as const;
 
 export const RoomSchema = z.object({
   id,

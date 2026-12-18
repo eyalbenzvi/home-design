@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
-  defaultFloor, describeRoom, furnitureKind, FURNITURE_HEIGHT, houseLayout, layoutOpenings, neighbourGap, placeFurniture, planWall, roomBox, wallHex, wallLength, wallPanels,
+  defaultFloor, describeRoom, furnitureKind, FURNITURE_HEIGHT, houseLayout, layoutOpenings, neighbourGap, placeFurniture, planWall, roomBox, snapItem, snapOpening, wallHex, wallLength, wallPanels,
   WALL_COLORS, type PlacedItem, type RoomBox, type WallId,
 } from '../../src/lib/scene3d';
-import { RoomSchema, type Opening } from '../../src/lib/schema';
+import { RoomSchema, type Opening, ITEM_EXTRA, OPENING_EXTRA } from '../../src/lib/schema';
 
 const box = (w: number, l: number, h = 2.7): RoomBox => ({ w, l, h, approx: false, reason: '' });
-const door = (id: string, width = 0.8, wall: WallId | null = null): Opening => ({ id, kind: 'door', width, height: 2.05, wall });
-const win = (id: string, width = 1.2, wall: WallId | null = null, height = 1.1): Opening => ({ id, kind: 'window', width, height, wall });
-const item = (id: string, name: string, width: number, depth: number) => ({ id, name, width, depth });
+const door = (id: string, width = 0.8, wall: WallId | null = null): Opening => ({ id, kind: 'door', width, height: 2.05, wall, ...OPENING_EXTRA });
+const win = (id: string, width = 1.2, wall: WallId | null = null, height = 1.1): Opening => ({ id, kind: 'window', width, height, wall, ...OPENING_EXTRA });
+const item = (id: string, name: string, width: number, depth: number) => ({ id, name, width, depth, ...ITEM_EXTRA });
 
 /** המלבן שהרהיט תופס על הרצפה, אחרי הסיבוב. */
 function footprint(p: PlacedItem) {
@@ -290,5 +290,34 @@ describe('תאימות לקבצים ישנים', () => {
     expect(room.finish).toEqual({ floor: null, wall: null });
     expect(room.plan).toBeNull();
     expect(room.openings[0].wall).toBeNull();
+  });
+});
+
+describe('snapItem ו-snapOpening', () => {
+  const room = box(4, 5);
+  const sofa = { w: 2, d: 1, rot: 0 };
+  it('רהיט נשאר בתוך החדר ונצמד לקיר כשהוא קרוב', () => {
+    expect(snapItem(room, sofa, -3, 2.5)).toEqual({ cx: 1, cz: 2.5 });
+    expect(snapItem(room, sofa, 1.08, 0.57)).toEqual({ cx: 1, cz: 0.5 });
+    expect(snapItem(room, sofa, 2, 4.45)).toEqual({ cx: 2, cz: 4.5 });
+  });
+  it('באמצע החדר המיקום מתעגל ל-5 ס"מ', () => {
+    expect(snapItem(room, sofa, 2.03, 2.52)).toEqual({ cx: 2.05, cz: 2.5 });
+  });
+  it('רהיט מסובב ברבע סיבוב תופס את המידות ההפוכות', () => {
+    expect(snapItem(room, { ...sofa, rot: Math.PI / 2 }, 0, 0)).toEqual({ cx: 0.5, cz: 1 });
+  });
+  it('רהיט רחב מהחדר מוצב במרכז', () => {
+    expect(snapItem(room, { w: 6, d: 1, rot: 0 }, 1, 2).cx).toBe(2);
+  });
+  it('הזזה במקלדת: צעד מדויק, בלי הצמדה ובלי עיגול', () => {
+    expect(snapItem(room, sofa, 1.07, 0.57, 0.001)).toEqual({ cx: 1.07, cz: 0.57 });
+    expect(snapItem(room, sofa, 0.2, 9, 0.001)).toEqual({ cx: 1, cz: 4.5 });
+  });
+  it('פתח נצמד לקיר הקרוב ונשאר בתוך אורך הקיר', () => {
+    expect(snapOpening(room, 2, 0.2, 0.8)).toEqual({ wall: 'n', start: 1.6 });
+    expect(snapOpening(room, 3.95, 4.6, 0.8)).toEqual({ wall: 'e', start: 4.2 });
+    expect(snapOpening(room, 0.1, 0.3, 1.2)).toEqual({ wall: 'w', start: 0 });
+    expect(snapOpening(room, 3.7, 5.2, 1)).toEqual({ wall: 's', start: 3 });
   });
 });

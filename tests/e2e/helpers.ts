@@ -46,3 +46,30 @@ export async function uploadQuote(page: Page, fixtureName: string) {
   await page.getByTestId('quote-file').setInputFiles(fx(fixtureName));
   await expect(page.getByRole('heading', { name: 'בדיקת ההצעה' })).toBeVisible({ timeout: 60_000 });
 }
+
+/** גלילה אופקית, פקדים נמוכים מ-44 וטקסט קטן מ-17 במסך הנוכחי. */
+export function sizeReport(page: Page): Promise<{ overflow: number; small: string[]; tiny: string[] }> {
+  return page.evaluate(() => {
+    const visible = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      const s = getComputedStyle(el);
+      return r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
+    };
+    const small: string[] = [];
+    for (const el of document.querySelectorAll('button, a.btn, nav a, input:not([type=hidden]):not([type=file]):not([type=checkbox]):not([type=radio]), select, summary')) {
+      if (!visible(el)) continue;
+      const r = el.getBoundingClientRect();
+      if (r.height < 43.5) small.push(`${el.tagName} "${(el.textContent || (el as HTMLInputElement).name || '').trim().slice(0, 20)}" ${Math.round(r.height)}`);
+    }
+    const tiny: string[] = [];
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (walker.nextNode()) {
+      const node = walker.currentNode;
+      const parent = node.parentElement;
+      if (!node.textContent?.trim() || !parent || !visible(parent)) continue;
+      const size = parseFloat(getComputedStyle(parent).fontSize);
+      if (size < 17) tiny.push(`"${node.textContent.trim().slice(0, 20)}" ${size}`);
+    }
+    return { overflow: document.documentElement.scrollWidth - document.documentElement.clientWidth, small, tiny };
+  });
+}
